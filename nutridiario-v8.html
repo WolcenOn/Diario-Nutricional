@@ -1,0 +1,2285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10b981" />
+  <title>NutriDiario - Registro Privado y Análisis</title>
+  <!-- Librerías para PDF, Excel y Gráficas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #10b981;
+      --primary-dark: #059669;
+      --primary-light: #d1fae5;
+      --secondary: #6366f1;
+      --secondary-light: #e0e7ff;
+      --secondary-dark: #4338ca;
+      --rose: #f43f5e;
+      --rose-light: #ffe4e6;
+      --rose-dark: #be123c;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #1e293b;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #ef4444;
+      --danger-light: #fee2e2;
+      --warning: #f59e0b;
+      --warning-light: #fef3c7;
+      --accent: #3b82f6;
+      --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Pantalla de Bloqueo / PIN */
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: white;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    .lock-card {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      padding: 2rem 1.75rem;
+      width: 100%;
+      max-width: 390px;
+      text-align: center;
+      box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.45);
+    }
+
+    .lock-icon { font-size: 2.6rem; margin-bottom: 0.75rem; }
+    .lock-card h2 { font-size: 1.4rem; margin-bottom: 0.4rem; }
+    .lock-card p { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 1.25rem; line-height: 1.45; }
+
+    .pin-input {
+      width: 100%;
+      padding: 0.85rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.55);
+      color: white;
+      font-size: 1.5rem;
+      letter-spacing: 0.45rem;
+      text-align: center;
+      margin-bottom: 0.85rem;
+    }
+    .pin-input:focus { outline: none; border-color: var(--primary); }
+
+    .lock-msg {
+      min-height: 1.35rem;
+      font-size: 0.85rem;
+      color: #fca5a5;
+      margin-bottom: 0.85rem;
+      font-weight: 500;
+    }
+    .lock-msg.ok { color: #6ee7b7; }
+
+    .lock-btn {
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: white;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lock-btn:hover:not(:disabled) { background: var(--primary-dark); }
+    .lock-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white;
+      padding: 0.9rem 1.25rem;
+      box-shadow: var(--shadow);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    .brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1.2rem; }
+    .header-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 0.5rem 0.8rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      transition: all 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-white { background: rgba(255, 255, 255, 0.2); color: white; backdrop-filter: blur(4px); }
+    .btn-white:hover { background: rgba(255, 255, 255, 0.3); }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: var(--secondary); color: white; }
+    .btn-secondary:hover { background: var(--secondary-dark); }
+    .btn-excel { background: #16a34a; color: white; }
+    .btn-excel:hover { background: #15803d; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger-ghost { background: transparent; color: var(--danger); padding: 0.35rem 0.5rem; }
+    .btn-danger-ghost:hover { background: var(--danger-light); }
+
+    /* Main Container */
+    main {
+      max-width: 1020px;
+      width: 100%;
+      margin: 1.25rem auto 3rem;
+      padding: 0 1rem;
+      flex: 1;
+    }
+
+    /* Navigation Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--surface);
+      padding: 0.35rem;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 1.15rem;
+      border: 1px solid var(--border);
+      gap: 0.25rem;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      padding: 0.65rem 0.4rem;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn.active { background: var(--primary); color: white; }
+
+    /* Date Navigator */
+    .date-nav {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 0.85rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 1.15rem;
+      gap: 0.5rem;
+    }
+
+    .nav-arrow {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1.15rem;
+      font-weight: bold;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-arrow:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary-dark); }
+
+    .current-period { text-align: center; flex: 1; }
+    .current-period h2 { font-size: 1.08rem; text-transform: capitalize; }
+    .today-badge {
+      display: inline-block;
+      margin-top: 0.25rem;
+      font-size: 0.78rem;
+      background: var(--primary-light);
+      color: var(--primary-dark);
+      padding: 0.15rem 0.6rem;
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+
+    /* Barra Estado Físico del Día */
+    .physical-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 3px rgb(0 0 0 / 0.04);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .physical-bar-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 0.25rem;
+    }
+    .phys-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.28rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+    .phys-chip input { display: none; }
+    .phys-chip:has(input:checked) {
+      background: var(--rose-light);
+      border-color: var(--rose);
+      color: var(--rose-dark);
+      font-weight: 700;
+    }
+
+    /* Sub-tabs dentro del día */
+    .subtabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    .subtab-btn {
+      flex: 1;
+      padding: 0.65rem 0.8rem;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+      transition: all 0.15s;
+    }
+    .subtab-btn.active-food { background: var(--primary-light); border-color: var(--primary); color: var(--primary-dark); }
+    .subtab-btn.active-episode { background: var(--secondary-light); border-color: var(--secondary); color: var(--secondary-dark); }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 1.15rem;
+    }
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    /* Forms */
+    .food-form { display: grid; grid-template-columns: 2fr 1fr 1fr 1.2fr auto; gap: 0.65rem; align-items: end; }
+    .scale-row { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0.65rem; grid-column: 1 / -1; }
+    .episode-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+    .form-group.full-span { grid-column: 1 / -1; }
+    label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+
+    input, select, textarea {
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.94rem;
+      background: var(--bg);
+      color: var(--text);
+      width: 100%;
+    }
+    textarea { resize: vertical; min-height: 70px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); background: white; }
+
+    .multi-select-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.5rem;
+      min-height: 44px;
+    }
+    .chip-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.25rem 0.65rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip-check input { width: auto; padding: 0; margin: 0; }
+    .chip-check:has(input:checked) {
+      background: var(--secondary-light);
+      border-color: var(--secondary);
+      color: var(--secondary-dark);
+      font-weight: 600;
+    }
+
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      padding: 0.45rem 0.75rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .check-inline input { width: auto; margin: 0; }
+
+    /* Meal Sections */
+    .meal-group { margin-bottom: 1.15rem; }
+    .meal-header {
+      font-size: 0.83rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--primary-dark);
+      background: var(--primary-light);
+      padding: 0.35rem 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+    }
+    .food-list { list-style: none; display: flex; flex-direction: column; gap: 0.45rem; }
+    .food-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 0.85rem;
+      background: var(--bg);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      gap: 0.75rem;
+    }
+
+    .episode-card {
+      background: #f8fafc;
+      border: 1px solid #c7d2fe;
+      border-left: 4px solid var(--secondary);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.65rem;
+    }
+    .episode-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; gap: 0.5rem; }
+    .episode-time { font-weight: 700; color: var(--secondary-dark); font-size: 0.92rem; }
+    .episode-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.4rem; }
+
+    .tag { font-size: 0.78rem; padding: 0.18rem 0.55rem; border-radius: 999px; font-weight: 600; }
+    .tag-mood { background: #fef3c7; color: #92400e; }
+    .tag-reason { background: #fee2e2; color: #991b1b; }
+    .tag-med { background: #e0f2fe; color: #075985; }
+    .tag-ex { background: #dcfce7; color: #166534; }
+    .tag-ctx { background: #ede9fe; color: #5b21b6; }
+    .tag-scale { background: #f1f5f9; color: #334155; }
+    .tag-meal { background: var(--primary-light); color: var(--primary-dark); }
+    .autocomplete-wrap { position: relative; }
+    .autocomplete-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border: 1px solid var(--primary);
+      border-radius: 10px;
+      margin-top: 2px;
+      max-height: 180px;
+      overflow-y: auto;
+      z-index: 40;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .autocomplete-list.open { display: block; }
+    .autocomplete-item {
+      padding: 0.45rem 0.75rem;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .autocomplete-item:last-child { border-bottom: none; }
+    .autocomplete-item:hover, .autocomplete-item.active { background: var(--primary-light); color: var(--primary-dark); font-weight: 600; }
+    .bloat-row { display: flex; flex-wrap: wrap; gap: 0.5rem; grid-column: 1 / -1; align-items: center; }
+    .tag-bloat { background: #fce7f3; color: #9d174d; }
+
+    .episode-notes {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+      background: white;
+      padding: 0.45rem 0.65rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .food-info { display: flex; flex-direction: column; gap: 0.15rem; }
+    .food-name { font-weight: 600; font-size: 0.96rem; }
+    .food-meta { font-size: 0.82rem; color: var(--text-muted); }
+    .food-actions { display: flex; gap: 0.25rem; }
+    .empty-state { text-align: center; padding: 1.75rem 1rem; color: var(--text-muted); font-size: 0.92rem; }
+
+    /* Weekly Grid */
+    .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.55rem; }
+    .week-day-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.65rem 0.45rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      flex-direction: column;
+      min-height: 155px;
+    }
+    .week-day-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: var(--shadow); }
+    .week-day-card.has-data { background: #f0fdf4; border-color: #86efac; }
+    .week-day-card.has-episode { border-bottom: 3px solid var(--secondary); }
+    .week-day-card.is-today { border: 2px solid var(--primary); }
+    .week-day-header { text-align: center; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; margin-bottom: 0.4rem; }
+    .week-day-name { font-size: 0.72rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700; }
+    .week-day-num { font-size: 1.1rem; font-weight: 800; }
+    .week-preview { font-size: 0.73rem; display: flex; flex-direction: column; gap: 0.22rem; overflow: hidden; }
+    .week-preview-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: white; padding: 0.15rem 0.32rem; border-radius: 5px; border: 1px solid #dcfce7; }
+    .count-pills { margin-top: auto; display: flex; flex-direction: column; gap: 0.2rem; padding-top: 0.35rem; }
+    .count-pill { font-size: 0.7rem; font-weight: 700; color: var(--primary-dark); text-align: center; }
+    .count-pill.ep { color: var(--secondary-dark); background: var(--secondary-light); border-radius: 999px; padding: 0.1rem 0.35rem; }
+    .count-pill.phys { color: var(--rose-dark); background: var(--rose-light); border-radius: 999px; padding: 0.1rem 0.35rem; }
+
+    /* Monthly Calendar */
+    .month-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 700; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.5rem; }
+    .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.4rem; }
+    .month-cell {
+      aspect-ratio: 1 / 1;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 0.35rem;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.15s;
+    }
+    .month-cell:hover { border-color: var(--primary); }
+    .month-cell.other-month { opacity: 0.35; }
+    .month-cell.has-data { background: var(--primary-light); border-color: var(--primary); }
+    .month-cell.is-today { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .month-day-num { font-weight: 700; font-size: 0.88rem; }
+    .month-dots { display: flex; gap: 0.2rem; align-items: center; flex-wrap: wrap; justify-content: center; }
+    .month-dot { font-size: 0.65rem; font-weight: 700; background: var(--primary-dark); color: white; padding: 0.08rem 0.32rem; border-radius: 999px; }
+    .month-dot.ep { background: var(--secondary); }
+    .month-dot.phys { background: var(--rose); }
+
+    /* Análisis y Gráficas */
+    .analytics-filter {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: end;
+      margin-bottom: 1rem;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1.15rem;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .kpi-value { font-size: 1.7rem; font-weight: 800; color: var(--text); }
+    .kpi-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-top: 0.2rem; }
+    .kpi-card.c-primary .kpi-value { color: var(--primary-dark); }
+    .kpi-card.c-secondary .kpi-value { color: var(--secondary-dark); }
+    .kpi-card.c-rose .kpi-value { color: var(--rose-dark); }
+
+    .insights-box {
+      background: linear-gradient(135deg, #eef2ff 0%, #f0fdf4 100%);
+      border: 1px solid #c7d2fe;
+      border-radius: var(--radius);
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 1.15rem;
+    }
+    .insights-box h3 { font-size: 0.98rem; margin-bottom: 0.5rem; color: var(--secondary-dark); }
+    .insights-list { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.9rem; }
+    .insights-list li::before { content: "💡 "; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      box-shadow: var(--shadow);
+    }
+    .chart-card.full { grid-column: 1 / -1; }
+    .chart-card h4 { font-size: 0.92rem; margin-bottom: 0.75rem; color: var(--text); }
+    .chart-wrap { position: relative; height: 240px; width: 100%; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: var(--radius);
+      max-width: 560px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 1.5rem;
+      box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.2);
+    }
+    .modal h3 { margin-bottom: 0.35rem; }
+    .modal p { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 1rem; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem; }
+    .quick-ranges { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1.15rem; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+
+    /* Config List Editor */
+    .config-section { margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+    .config-section:last-child { border-bottom: none; padding-bottom: 0; }
+    .config-add-row { display: flex; gap: 0.45rem; margin-bottom: 0.55rem; }
+    .config-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .config-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.2rem 0.6rem;
+      font-size: 0.82rem;
+    }
+    .config-tag button { border: none; background: none; color: var(--danger); font-weight: bold; cursor: pointer; font-size: 0.9rem; }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 780px) {
+      .food-form { grid-template-columns: 1fr 1fr; }
+      .food-form .form-group:first-child, .food-form button[type="submit"] { grid-column: 1 / -1; }
+      .scale-row { grid-template-columns: 1fr; }
+      .episode-form { grid-template-columns: 1fr; }
+      .week-grid { grid-template-columns: repeat(2, 1fr); }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .charts-grid { grid-template-columns: 1fr; }
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- PANTALLA DE BLOQUEO Y CIFRADO -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <div class="lock-icon">🔒</div>
+      <h2 id="lockTitle">NutriDiario Protegido</h2>
+      <p id="lockSubtitle">Introduce tu PIN de 6 cifras para descifrar y acceder a tus datos locales.</p>
+      <input type="password" id="pinInput" class="pin-input" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="••••••" autocomplete="off" />
+      <input type="password" id="pinConfirmInput" class="pin-input hidden" inputmode="numeric" maxlength="6" pattern="\d{6}" placeholder="Confirmar PIN" autocomplete="off" />
+      <div id="lockMsg" class="lock-msg"></div>
+      <button id="lockSubmitBtn" class="lock-btn">Desbloquear</button>
+    </div>
+  </div>
+
+  <!-- APP PRINCIPAL -->
+  <div id="appShell" class="hidden">
+    <header>
+      <div class="header-inner">
+        <div class="brand">
+          <span>🥗</span>
+          <span>NutriDiario</span>
+        </div>
+        <div class="header-actions">
+          <button id="installBtn" class="btn btn-white hidden">📲 Instalar</button>
+          <button id="openConfigBtn" class="btn btn-white">⚙️ Listas</button>
+          <button id="openExportBtn" class="btn btn-white">📥 Exportar</button>
+          <button id="lockNowBtn" class="btn btn-white" title="Bloquear sesión">🔒 Bloquear</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Selector de Vistas -->
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-view="day">Vista Diaria</button>
+        <button class="tab-btn" data-view="week">Semanal</button>
+        <button class="tab-btn" data-view="month">Mensual</button>
+        <button class="tab-btn" data-view="analytics">📊 Análisis</button>
+      </div>
+
+      <!-- Navegador de Fechas -->
+      <div class="date-nav" id="dateNavBar">
+        <button class="nav-arrow" id="prevBtn" title="Anterior">‹</button>
+        <div class="current-period">
+          <h2 id="periodTitle">Hoy</h2>
+          <button class="today-badge" id="todayBtn">Ir a hoy</button>
+        </div>
+        <button class="nav-arrow" id="nextBtn" title="Siguiente">›</button>
+      </div>
+
+      <!-- VISTA DIARIA -->
+      <section id="dayView">
+        <!-- Estado Físico del Día -->
+        <div class="physical-bar">
+          <span class="physical-bar-label">🩺 Estado físico hoy:</span>
+          <div id="physicalChipsContainer" style="display:flex; flex-wrap:wrap; gap:0.4rem;"></div>
+        </div>
+
+        <div class="subtabs">
+          <button class="subtab-btn active-food" id="subtabFoodBtn">🍽️ Alimentos</button>
+          <button class="subtab-btn" id="subtabEpisodeBtn">🧠 Episodios y Bienestar</button>
+        </div>
+
+        <!-- PANEL ALIMENTOS -->
+        <div id="foodPanel">
+          <div class="card">
+            <div class="card-title">
+              <span id="formTitle">Añadir alimento</span>
+              <button type="button" id="cancelEditBtn" class="btn btn-outline hidden" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Cancelar edición</button>
+            </div>
+            <form id="foodForm" class="food-form">
+              <input type="hidden" id="editId" />
+              <div class="form-group autocomplete-wrap">
+                <label for="foodName">Alimento</label>
+                <input type="text" id="foodName" placeholder="Ej. Pechuga de pollo" autocomplete="off" required />
+                <div id="ac_foodName" class="autocomplete-list"></div>
+              </div>
+              <div class="form-group">
+                <label for="foodQty">Cantidad</label>
+                <input type="number" id="foodQty" step="any" min="0" placeholder="150" required />
+              </div>
+              <div class="form-group">
+                <label for="foodUnit">Unidad</label>
+                <select id="foodUnit">
+                  <option value="g">g (gramos)</option>
+                  <option value="ml">ml</option>
+                  <option value="ud">unidad(es)</option>
+                  <option value="taza">taza(s)</option>
+                  <option value="cda">cucharada(s)</option>
+                  <option value="ración">ración</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="foodMeal">Comida</label>
+                <select id="foodMeal">
+                  <option value="Desayuno">Desayuno</option>
+                  <option value="Media mañana">Media mañana</option>
+                  <option value="Comida" selected>Comida</option>
+                  <option value="Merienda">Merienda</option>
+                  <option value="Cena">Cena</option>
+                  <option value="Recena">Recena</option>
+                  <option value="Otros">Otros</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary" id="submitBtn">Guardar</button>
+
+              <div class="scale-row">
+                <div class="form-group">
+                  <label for="foodHunger">Hambre al llegar (1-10)</label>
+                  <input type="number" id="foodHunger" min="1" max="10" placeholder="1-10" />
+                </div>
+                <div class="form-group">
+                  <label for="foodSatiety">Saciedad al acabar (1-10)</label>
+                  <input type="number" id="foodSatiety" min="1" max="10" placeholder="1-10" />
+                </div>
+                <div class="form-group autocomplete-wrap">
+                  <label for="foodThoughts">Pensamientos / dificultad con la comida</label>
+                  <input type="text" id="foodThoughts" placeholder="Ej. Culpa, prisa, ganas de dulce..." autocomplete="off" />
+                  <div id="ac_foodThoughts" class="autocomplete-list"></div>
+                </div>
+              </div>
+
+              <div class="bloat-row">
+                <label class="check-inline">
+                  <input type="checkbox" id="foodBloatBefore" />
+                  <span>Hinchazón antes</span>
+                </label>
+                <label class="check-inline">
+                  <input type="checkbox" id="foodBloatAfter" />
+                  <span>Hinchazón después</span>
+                </label>
+              </div>
+
+              <div class="form-group full-span autocomplete-wrap">
+                <label for="foodNotes">Notas (opcional)</label>
+                <input type="text" id="foodNotes" placeholder="Ej. A la plancha, sin aceite..." autocomplete="off" />
+                <div id="ac_foodNotes" class="autocomplete-list"></div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Registros de alimentos</span>
+              <span id="dayCountBadge" style="font-size: 0.85rem; color: var(--text-muted);">0 alimentos</span>
+            </div>
+            <div id="dayEntriesContainer"></div>
+          </div>
+        </div>
+
+        <!-- PANEL EPISODIOS -->
+        <div id="episodePanel" class="hidden">
+          <div class="card">
+            <div class="card-title">
+              <span id="epFormTitle">Registrar episodio</span>
+              <button type="button" id="cancelEpEditBtn" class="btn btn-outline hidden" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Cancelar edición</button>
+            </div>
+            <form id="episodeForm" class="episode-form">
+              <input type="hidden" id="editEpId" />
+              <div class="form-group">
+                <label for="epTime">Hora aproximada</label>
+                <input type="time" id="epTime" required />
+              </div>
+              <div class="form-group autocomplete-wrap">
+                <label for="epPlace">Lugar</label>
+                <input type="text" id="epPlace" placeholder="Ej. Casa, oficina, coche, cafetería..." autocomplete="off" />
+                <div id="ac_epPlace" class="autocomplete-list"></div>
+              </div>
+              <div class="form-group">
+                <label for="epCompany">Compañía</label>
+                <select id="epCompany">
+                  <option value="">Sin especificar</option>
+                  <option value="Solo/a">Solo/a</option>
+                  <option value="Acompañado/a">Acompañado/a</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="epFoodOrigin">Origen de los alimentos</label>
+                <select id="epFoodOrigin">
+                  <option value="">Sin especificar</option>
+                  <option value="De casa">De casa</option>
+                  <option value="Comprados">Comprados</option>
+                  <option value="Mixto">Mixto</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="epHungerBefore">Hambre / saciedad antes (1-10)</label>
+                <input type="number" id="epHungerBefore" min="1" max="10" placeholder="1-10" />
+              </div>
+              <div class="form-group">
+                <label for="epSatietyAfter">Saciedad / malestar después (1-10)</label>
+                <input type="number" id="epSatietyAfter" min="1" max="10" placeholder="1-10" />
+              </div>
+              <div class="form-group">
+                <label for="epMoodBefore">Emoción previa (antes)</label>
+                <select id="epMoodBefore"></select>
+              </div>
+              <div class="form-group">
+                <label for="epMoodAfter">Emoción posterior (después)</label>
+                <select id="epMoodAfter"></select>
+              </div>
+              <div class="form-group full-span">
+                <label class="check-inline">
+                  <input type="checkbox" id="epLearnedPattern" />
+                  <span>¿Parece un patrón o hábito aprendido?</span>
+                </label>
+              </div>
+              <div class="form-group full-span">
+                <label>Tipo de episodio (seleccionable)</label>
+                <div class="multi-select-box" id="epTypesBox"></div>
+              </div>
+              <div class="form-group full-span">
+                <label>Razones / situaciones detonantes</label>
+                <div class="multi-select-box" id="epReasonsBox"></div>
+              </div>
+              <div class="form-group">
+                <label>Medicación</label>
+                <div class="multi-select-box" id="epMedsBox"></div>
+              </div>
+              <div class="form-group">
+                <label>Ejercicio</label>
+                <div class="multi-select-box" id="epExercisesBox"></div>
+              </div>
+              <div class="form-group full-span autocomplete-wrap">
+                <label for="epNotes">Observaciones / alimentos implicados (texto libre)</label>
+                <textarea id="epNotes" placeholder="Escribe alimentos implicados, qué sentías o cualquier detalle adicional..."></textarea>
+                <div id="ac_epNotes" class="autocomplete-list"></div>
+              </div>
+              <div class="form-group full-span" style="flex-direction: row; justify-content: flex-end;">
+                <button type="submit" class="btn btn-secondary" id="epSubmitBtn">Guardar episodio</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Episodios del día</span>
+              <span id="epCountBadge" style="font-size: 0.85rem; color: var(--text-muted);">0 episodios</span>
+            </div>
+            <div id="dayEpisodesContainer"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA SEMANAL -->
+      <section id="weekView" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Resumen de la semana</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">Verde: alimentos · Violeta: episodios · Rosa: estado físico</span>
+          </div>
+          <div class="week-grid" id="weekGrid"></div>
+        </div>
+      </section>
+
+      <!-- VISTA MENSUAL -->
+      <section id="monthView" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Calendario mensual</span>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">Verde: alimentos · Violeta: episodios · Rosa: estado físico</span>
+          </div>
+          <div class="month-weekdays">
+            <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+          </div>
+          <div class="month-grid" id="monthGrid"></div>
+        </div>
+      </section>
+
+      <!-- VISTA ANÁLISIS Y GRÁFICAS -->
+      <section id="analyticsView" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>📊 Análisis y Conclusiones</span>
+            <div class="quick-ranges" style="margin-bottom:0;">
+              <button type="button" class="btn btn-outline" id="anRange30">Últimos 30 días</button>
+              <button type="button" class="btn btn-outline" id="anRangeMonth">Este mes</button>
+              <button type="button" class="btn btn-outline" id="anRangeAll">Todo</button>
+            </div>
+          </div>
+          <div class="analytics-filter">
+            <div class="form-group">
+              <label for="anStart">Desde</label>
+              <input type="date" id="anStart" />
+            </div>
+            <div class="form-group">
+              <label for="anEnd">Hasta</label>
+              <input type="date" id="anEnd" />
+            </div>
+            <button type="button" class="btn btn-primary" id="anApplyBtn">Actualizar análisis</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card c-primary"><div class="kpi-value" id="kpiDays">0</div><div class="kpi-label">Días con registro</div></div>
+          <div class="kpi-card c-secondary"><div class="kpi-value" id="kpiEpisodes">0</div><div class="kpi-label">Total episodios</div></div>
+          <div class="kpi-card c-rose"><div class="kpi-value" id="kpiPhysDays">0</div><div class="kpi-label">Días con estado físico</div></div>
+          <div class="kpi-card"><div class="kpi-value" id="kpiPatterns">0</div><div class="kpi-label">Patrones marcados</div></div>
+        </div>
+
+        <div class="insights-box">
+          <h3>Conclusiones automáticas</h3>
+          <ul class="insights-list" id="insightsList">
+            <li>Añade registros para ver patrones y correlaciones entre tu estado físico, ánimo y episodios.</li>
+          </ul>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card full">
+            <h4>Evolución diaria: Incidencias (episodios) vs. Estado físico</h4>
+            <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Principales desencadenantes (razones)</h4>
+            <div class="chart-wrap"><canvas id="reasonsChart"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Emoción previa vs. posterior</h4>
+            <div class="chart-wrap"><canvas id="moodChart"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Tipos de episodio más frecuentes</h4>
+            <div class="chart-wrap"><canvas id="typesChart"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Incidencias según estado físico del día</h4>
+            <div class="chart-wrap"><canvas id="physicalChart"></canvas></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL CONFIGURACIÓN DE LISTAS -->
+  <div class="modal-backdrop" id="configModal">
+    <div class="modal">
+      <h3>Configurar listas</h3>
+      <p>Personaliza las opciones disponibles para episodios, ánimo, razones, medicación, ejercicio y estado físico.</p>
+      <div id="configSectionsContainer"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="closeConfigBtn">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EXPORTAR PDF / EXCEL -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal">
+      <h3>Exportar datos</h3>
+      <p>Elige el rango de fechas y descarga tus registros (alimentos, episodios y estado físico) en PDF o Excel (.xlsx).</p>
+      <div class="modal-grid">
+        <div class="form-group">
+          <label for="exportStart">Fecha inicio</label>
+          <input type="date" id="exportStart" />
+        </div>
+        <div class="form-group">
+          <label for="exportEnd">Fecha fin</label>
+          <input type="date" id="exportEnd" />
+        </div>
+      </div>
+      <div class="quick-ranges">
+        <button type="button" class="btn btn-outline" id="rangeToday">Solo hoy</button>
+        <button type="button" class="btn btn-outline" id="rangeWeek">Esta semana</button>
+        <button type="button" class="btn btn-outline" id="rangeMonth">Este mes</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="closeExportBtn">Cancelar</button>
+        <button type="button" class="btn btn-excel" id="generateExcelBtn">📊 Exportar Excel</button>
+        <button type="button" class="btn btn-primary" id="generatePdfBtn">📄 Exportar PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. CONFIGURACIÓN PWA
+    // ==========================================
+    (function setupPWA() {
+      const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#10b981"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="280">🥗</text></svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
+      const manifest = {
+        name: "NutriDiario - Registro Privado",
+        short_name: "NutriDiario",
+        start_url: location.href,
+        display: "standalone",
+        background_color: "#f8fafc",
+        theme_color: "#10b981",
+        icons: [
+          { src: iconUrl, sizes: "192x192", type: "image/svg+xml" },
+          { src: iconUrl, sizes: "512x512", type: "image/svg+xml" }
+        ]
+      };
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+      document.head.appendChild(manifestLink);
+
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = iconUrl;
+      document.head.appendChild(appleIcon);
+
+      const isSecureContextForSW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+      if (isSecureContextForSW) {
+        const swCode = `
+          const CACHE_NAME = 'nutridiario-v5';
+          self.addEventListener('install', e => self.skipWaiting());
+          self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+          self.addEventListener('fetch', e => {
+            if (e.request.method !== 'GET') return;
+            e.respondWith(
+              fetch(e.request).then(res => {
+                const clone = res.clone();
+                caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
+                return res;
+              }).catch(() => caches.match(e.request))
+            );
+          });
+        `;
+        navigator.serviceWorker.register(URL.createObjectURL(new Blob([swCode], { type: 'application/javascript' }))).catch(() => {});
+      }
+
+      let deferredPrompt;
+      const installBtn = document.getElementById('installBtn');
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+      if (!isStandalone && (isIOS || !isSecureContextForSW)) {
+        installBtn.classList.remove('hidden');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        installBtn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredPrompt = null;
+        installBtn.classList.add('hidden');
+      });
+
+      installBtn.addEventListener('click', async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          installBtn.classList.add('hidden');
+          return;
+        }
+        if (isIOS) {
+          alert('En iPhone/iPad (Safari): pulsa el botón Compartir (□↑) y luego "Añadir a pantalla de inicio".');
+        } else if (!isSecureContextForSW) {
+          alert('Para instalar como PWA, abre la app desde http://localhost o HTTPS (no desde file://) o usa el menú del navegador > "Instalar app".');
+        } else {
+          alert('Si no aparece el aviso automático, abre el menú del navegador (⋮) y selecciona "Instalar app" o "Añadir a pantalla de inicio".');
+        }
+      });
+    })();
+
+    // ==========================================
+    // 2. SEGURIDAD: PIN 6 DÍGITOS + CIFRADO AES-GCM
+    // ==========================================
+    const SECURITY_META_KEY = 'nutridiario_sec_meta_v2';
+    const ENCRYPTED_DATA_KEY = 'nutridiario_enc_data_v2';
+    const MAX_ATTEMPTS = 5;
+    const LOCKOUT_MS = 60 * 60 * 1000;
+
+    let cryptoKey = null;
+    let lockCountdownTimer = null;
+    let charts = {};
+
+    const DEFAULT_LISTS = {
+      episodeTypes: ['Atracón', 'Purga', 'Restricción', 'Ansiedad por comer', 'Picoteo impulsivo'],
+      moods: ['Tranquilo/a', 'Ansioso/a', 'Triste', 'Estresado/a', 'Enfadado/a', 'Agotado/a', 'Culpable', 'Aliviado/a', 'Neutro'],
+      reasons: ['Estrés laboral/estudios', 'Discusión', 'Soledad', 'Aburrimiento', 'Imagen corporal', 'Cansancio', 'Hambre acumulada', 'Sin motivo aparente'],
+      medications: ['Ninguna', 'Ansiolítico', 'Antidepresivo', 'Suplemento'],
+      exercises: ['Ninguno', 'Caminar', 'Correr', 'Gimnasio', 'Yoga / Estiramientos', 'Bicicleta'],
+      physicalStates: ['Menstruación', 'Enfermo/a', 'Dolor de cabeza', 'Fiebre', 'Malestar digestivo', 'Insomnio']
+    };
+
+    const LIST_LABELS = {
+      episodeTypes: 'Tipos de episodio',
+      moods: 'Estados de ánimo (antes y después)',
+      reasons: 'Razones / situaciones detonantes',
+      medications: 'Medicación',
+      exercises: 'Ejercicios',
+      physicalStates: 'Estados físicos del día'
+    };
+
+    let state = {
+      view: 'day',
+      daySubtab: 'food',
+      selectedDate: new Date(),
+      data: {
+        records: {},
+        episodes: {},
+        physical: {},
+        lists: structuredClone(DEFAULT_LISTS)
+      }
+    };
+
+    function getSecMeta() {
+      try { return JSON.parse(localStorage.getItem(SECURITY_META_KEY)) || null; } catch { return null; }
+    }
+    function saveSecMeta(meta) { localStorage.setItem(SECURITY_META_KEY, JSON.stringify(meta)); }
+    function bufToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    function base64ToBuf(b64) {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async function deriveKey(pin, saltBase64) {
+      const enc = new TextEncoder();
+      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: base64ToBuf(saltBase64), iterations: 150000, hash: 'SHA-256' },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function saveEncryptedData() {
+      if (!cryptoKey) return;
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ciphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        cryptoKey,
+        new TextEncoder().encode(JSON.stringify(state.data))
+      );
+      localStorage.setItem(ENCRYPTED_DATA_KEY, JSON.stringify({ iv: bufToBase64(iv), ct: bufToBase64(ciphertext) }));
+    }
+
+    async function loadEncryptedData(key) {
+      const raw = localStorage.getItem(ENCRYPTED_DATA_KEY);
+      if (!raw) return null;
+      const payload = JSON.parse(raw);
+      const decrypted = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: new Uint8Array(base64ToBuf(payload.iv)) },
+        key,
+        base64ToBuf(payload.ct)
+      );
+      return JSON.parse(new TextDecoder().decode(decrypted));
+    }
+
+    const lockScreen = document.getElementById('lockScreen');
+    const appShell = document.getElementById('appShell');
+    const lockTitle = document.getElementById('lockTitle');
+    const lockSubtitle = document.getElementById('lockSubtitle');
+    const pinInput = document.getElementById('pinInput');
+    const pinConfirmInput = document.getElementById('pinConfirmInput');
+    const lockMsg = document.getElementById('lockMsg');
+    const lockSubmitBtn = document.getElementById('lockSubmitBtn');
+
+    function formatRemaining(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      return `${String(Math.floor(totalSec / 60)).padStart(2, '0')}:${String(totalSec % 60).padStart(2, '0')}`;
+    }
+
+    function updateLockoutUI() {
+      const meta = getSecMeta();
+      if (!meta || !meta.lockedUntil) return false;
+      const remaining = meta.lockedUntil - Date.now();
+      if (remaining > 0) {
+        pinInput.disabled = true;
+        lockSubmitBtn.disabled = true;
+        lockMsg.textContent = `Demasiados intentos. Espera ${formatRemaining(remaining)} para volver a intentar.`;
+        if (!lockCountdownTimer) {
+          lockCountdownTimer = setInterval(() => {
+            if (!updateLockoutUI()) { clearInterval(lockCountdownTimer); lockCountdownTimer = null; }
+          }, 1000);
+        }
+        return true;
+      } else {
+        meta.lockedUntil = null;
+        meta.attempts = 0;
+        saveSecMeta(meta);
+        pinInput.disabled = false;
+        lockSubmitBtn.disabled = false;
+        lockMsg.textContent = '';
+        return false;
+      }
+    }
+
+    function initLockScreen() {
+      const meta = getSecMeta();
+      pinInput.value = '';
+      pinConfirmInput.value = '';
+      lockMsg.textContent = '';
+      if (!meta) {
+        lockTitle.textContent = 'Configura tu PIN';
+        lockSubtitle.textContent = 'Es tu primera vez. Crea un PIN de 6 cifras para cifrar tus datos en local.';
+        pinConfirmInput.classList.remove('hidden');
+        lockSubmitBtn.textContent = 'Crear PIN y entrar';
+      } else {
+        lockTitle.textContent = 'NutriDiario Protegido';
+        lockSubtitle.textContent = 'Introduce tu PIN de 6 cifras para descifrar tus datos locales.';
+        pinConfirmInput.classList.add('hidden');
+        lockSubmitBtn.textContent = 'Desbloquear';
+        updateLockoutUI();
+      }
+    }
+
+    lockSubmitBtn.addEventListener('click', handleLockSubmit);
+    [pinInput, pinConfirmInput].forEach(inp => {
+      inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') handleLockSubmit(); });
+    });
+
+    async function handleLockSubmit() {
+      const meta = getSecMeta();
+      const pin = pinInput.value.trim();
+      if (!/^\d{6}$/.test(pin)) { lockMsg.textContent = 'El PIN debe tener exactamente 6 cifras.'; return; }
+
+      if (!meta) {
+        if (pin !== pinConfirmInput.value.trim()) { lockMsg.textContent = 'Los dos PIN no coinciden.'; return; }
+        const salt = bufToBase64(crypto.getRandomValues(new Uint8Array(16)));
+        cryptoKey = await deriveKey(pin, salt);
+        saveSecMeta({ salt, attempts: 0, lockedUntil: null });
+        await saveEncryptedData();
+        unlockApp();
+        return;
+      }
+
+      if (updateLockoutUI()) return;
+
+      try {
+        const key = await deriveKey(pin, meta.salt);
+        const decrypted = await loadEncryptedData(key);
+        cryptoKey = key;
+        meta.attempts = 0;
+        meta.lockedUntil = null;
+        saveSecMeta(meta);
+        if (decrypted) {
+          state.data = {
+            records: decrypted.records || {},
+            episodes: decrypted.episodes || {},
+            physical: decrypted.physical || {},
+            lists: { ...structuredClone(DEFAULT_LISTS), ...(decrypted.lists || {}) }
+          };
+        }
+        unlockApp();
+      } catch {
+        meta.attempts = (meta.attempts || 0) + 1;
+        if (meta.attempts >= MAX_ATTEMPTS) {
+          meta.lockedUntil = Date.now() + LOCKOUT_MS;
+          saveSecMeta(meta);
+          updateLockoutUI();
+        } else {
+          saveSecMeta(meta);
+          const left = MAX_ATTEMPTS - meta.attempts;
+          lockMsg.textContent = `PIN incorrecto. Te ${left === 1 ? 'queda' : 'quedan'} ${left} ${left === 1 ? 'intento' : 'intentos'}.`;
+        }
+        pinInput.value = '';
+        pinInput.focus();
+      }
+    }
+
+    function unlockApp() {
+      lockScreen.classList.add('hidden');
+      appShell.classList.remove('hidden');
+      setDefaultEpTime();
+      setAnalyticsRange(30);
+      render();
+    }
+
+    document.getElementById('lockNowBtn').addEventListener('click', () => {
+      cryptoKey = null;
+      appShell.classList.add('hidden');
+      lockScreen.classList.remove('hidden');
+      initLockScreen();
+    });
+
+    // ==========================================
+    // 3. UTILIDADES DE FECHA
+    // ==========================================
+    const MEAL_ORDER = ['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena', 'Recena', 'Otros'];
+
+    function toDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+    function parseDateKey(key) {
+      const [y, m, d] = key.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+    function isSameDay(d1, d2) { return toDateKey(d1) === toDateKey(d2); }
+    function getStartOfWeek(date) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const diff = d.getDay() === 0 ? -6 : 1 - d.getDay();
+      d.setDate(d.getDate() + diff);
+      return d;
+    }
+    function setDefaultEpTime() {
+      const now = new Date();
+      document.getElementById('epTime').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // ==========================================
+    // 4. RENDERIZADO
+    // ==========================================
+    const periodTitle = document.getElementById('periodTitle');
+    const todayBtn = document.getElementById('todayBtn');
+
+    function render() {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.view === state.view));
+      document.getElementById('dateNavBar').classList.toggle('hidden', state.view === 'analytics');
+      document.getElementById('dayView').classList.toggle('hidden', state.view !== 'day');
+      document.getElementById('weekView').classList.toggle('hidden', state.view !== 'week');
+      document.getElementById('monthView').classList.toggle('hidden', state.view !== 'month');
+      document.getElementById('analyticsView').classList.toggle('hidden', state.view !== 'analytics');
+
+      todayBtn.style.display = isSameDay(state.selectedDate, new Date()) && state.view === 'day' ? 'none' : 'inline-block';
+
+      if (state.view === 'day') renderDayView();
+      if (state.view === 'week') renderWeekView();
+      if (state.view === 'month') renderMonthView();
+      if (state.view === 'analytics') renderAnalytics();
+    }
+
+    function renderDayView() {
+      const d = state.selectedDate;
+      const key = toDateKey(d);
+      periodTitle.textContent = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+
+      const activePhys = state.data.physical[key] || [];
+      document.getElementById('physicalChipsContainer').innerHTML = (state.data.lists.physicalStates || []).map(st => `
+        <label class="phys-chip">
+          <input type="checkbox" value="${escapeHtml(st)}" ${activePhys.includes(st) ? 'checked' : ''} onchange="togglePhysicalState('${escapeHtml(st)}')" />
+          <span>${escapeHtml(st)}</span>
+        </label>
+      `).join('');
+
+      const isFood = state.daySubtab === 'food';
+      document.getElementById('subtabFoodBtn').className = `subtab-btn ${isFood ? 'active-food' : ''}`;
+      document.getElementById('subtabEpisodeBtn').className = `subtab-btn ${!isFood ? 'active-episode' : ''}`;
+      document.getElementById('foodPanel').classList.toggle('hidden', !isFood);
+      document.getElementById('episodePanel').classList.toggle('hidden', isFood);
+
+      // Alimentos
+      const entries = state.data.records[key] || [];
+      const mealCounts = MEAL_ORDER.map(m => ({ meal: m, count: entries.filter(it => (it.meal || 'Otros') === m).length })).filter(x => x.count > 0);
+      const summaryText = mealCounts.length
+        ? `${entries.length} ${entries.length === 1 ? 'alimento' : 'alimentos'} (${mealCounts.map(x => `${x.meal}: ${x.count}`).join(' · ')})`
+        : '0 alimentos';
+      document.getElementById('dayCountBadge').textContent = summaryText;
+
+      const container = document.getElementById('dayEntriesContainer');
+      if (entries.length === 0) {
+        container.innerHTML = `<div class="empty-state">No hay alimentos registrados para este día.</div>`;
+      } else {
+        let html = '';
+        MEAL_ORDER.forEach(meal => {
+          const mealItems = entries.filter(item => (item.meal || 'Otros') === meal);
+          if (!mealItems.length) return;
+          html += `
+            <div class="meal-group">
+              <div class="meal-header"><span>${meal}</span><span>${mealItems.length}</span></div>
+              <ul class="food-list">
+                ${mealItems.map(item => {
+                  const scales = [
+                    item.hunger != null && item.hunger !== '' ? `Hambre: ${item.hunger}/10` : '',
+                    item.satiety != null && item.satiety !== '' ? `Saciedad: ${item.satiety}/10` : ''
+                  ].filter(Boolean).join(' · ');
+                  const bloatTags = [
+                    item.bloatBefore ? '<span class="tag tag-bloat">Hinchazón antes</span>' : '',
+                    item.bloatAfter ? '<span class="tag tag-bloat">Hinchazón después</span>' : ''
+                  ].filter(Boolean).join(' ');
+                  const safeId = escapeHtml(String(item.id));
+                  return `
+                    <li class="food-item">
+                      <div class="food-info">
+                        <span class="food-name">
+                          <span class="tag tag-meal" style="margin-right:0.35rem;">${escapeHtml(item.meal || 'Otros')}</span>
+                          ${escapeHtml(item.name)} — <strong>${item.qty} ${escapeHtml(item.unit)}</strong>
+                        </span>
+                        ${(scales || bloatTags) ? `<span class="food-meta">${scales ? `<strong>${escapeHtml(scales)}</strong>` : ''} ${bloatTags}</span>` : ''}
+                        ${item.thoughts ? `<span class="food-meta">Pensamientos: ${escapeHtml(item.thoughts)}</span>` : ''}
+                        ${item.notes ? `<span class="food-meta">Notas: ${escapeHtml(item.notes)}</span>` : ''}
+                      </div>
+                      <div class="food-actions">
+                        <button type="button" class="btn btn-outline" style="padding:0.3rem 0.55rem; font-size:0.8rem;" onclick="editEntry('${safeId}')">✏️</button>
+                        <button type="button" class="btn btn-danger-ghost" onclick="deleteEntry('${safeId}')">🗑️</button>
+                      </div>
+                    </li>
+                  `;
+                }).join('')}
+              </ul>
+            </div>
+          `;
+        });
+        container.innerHTML = html;
+      }
+
+      // Episodios
+      renderEpisodeFormOptions();
+      const episodes = (state.data.episodes[key] || []).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      document.getElementById('epCountBadge').textContent = `${episodes.length} ${episodes.length === 1 ? 'episodio' : 'episodios'}`;
+      const epContainer = document.getElementById('dayEpisodesContainer');
+      if (episodes.length === 0) {
+        epContainer.innerHTML = `<div class="empty-state">No hay episodios registrados para este día.</div>`;
+      } else {
+        epContainer.innerHTML = episodes.map(ep => {
+          const moodBefore = ep.moodBefore || ep.mood || '';
+          const moodAfter = ep.moodAfter || '';
+          const scales = [
+            ep.hungerBefore != null && ep.hungerBefore !== '' ? `Antes: ${ep.hungerBefore}/10` : '',
+            ep.satietyAfter != null && ep.satietyAfter !== '' ? `Después: ${ep.satietyAfter}/10` : ''
+          ].filter(Boolean).join(' · ');
+          return `
+            <div class="episode-card">
+              <div class="episode-card-top">
+                <span class="episode-time">🕒 ${escapeHtml(ep.time || '--:--')} · ${(ep.types || []).map(escapeHtml).join(', ') || 'Episodio'}</span>
+                <div class="food-actions">
+                  <button class="btn btn-outline" style="padding:0.25rem 0.5rem; font-size:0.78rem;" onclick="editEpisode('${ep.id}')">✏️</button>
+                  <button class="btn btn-danger-ghost" onclick="deleteEpisode('${ep.id}')">🗑️</button>
+                </div>
+              </div>
+              <div class="episode-badges">
+                ${ep.place ? `<span class="tag tag-ctx">📍 ${escapeHtml(ep.place)}</span>` : ''}
+                ${ep.company ? `<span class="tag tag-ctx">👥 ${escapeHtml(ep.company)}</span>` : ''}
+                ${ep.foodOrigin ? `<span class="tag tag-ctx">🛒 ${escapeHtml(ep.foodOrigin)}</span>` : ''}
+                ${ep.learnedPattern ? `<span class="tag tag-reason">🔁 Patrón / hábito aprendido</span>` : ''}
+                ${scales ? `<span class="tag tag-scale">⚖️ ${escapeHtml(scales)}</span>` : ''}
+                ${moodBefore ? `<span class="tag tag-mood">Antes: ${escapeHtml(moodBefore)}</span>` : ''}
+                ${moodAfter ? `<span class="tag tag-mood">Después: ${escapeHtml(moodAfter)}</span>` : ''}
+                ${(ep.reasons || []).map(r => `<span class="tag tag-reason">${escapeHtml(r)}</span>`).join('')}
+                ${(ep.medications || []).map(m => `<span class="tag tag-med">💊 ${escapeHtml(m)}</span>`).join('')}
+                ${(ep.exercises || []).map(ex => `<span class="tag tag-ex">🏃 ${escapeHtml(ex)}</span>`).join('')}
+              </div>
+              ${ep.notes ? `<div class="episode-notes">${escapeHtml(ep.notes)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    window.togglePhysicalState = async function(stateName) {
+      const key = toDateKey(state.selectedDate);
+      if (!state.data.physical[key]) state.data.physical[key] = [];
+      const idx = state.data.physical[key].indexOf(stateName);
+      if (idx === -1) state.data.physical[key].push(stateName);
+      else state.data.physical[key].splice(idx, 1);
+      if (state.data.physical[key].length === 0) delete state.data.physical[key];
+      await saveEncryptedData();
+    };
+
+    function renderEpisodeFormOptions(selected = {}) {
+      const lists = state.data.lists;
+      const beforeSel = document.getElementById('epMoodBefore');
+      const afterSel = document.getElementById('epMoodAfter');
+      const curBefore = selected.moodBefore !== undefined ? selected.moodBefore : (selected.mood || beforeSel.value);
+      const curAfter = selected.moodAfter !== undefined ? selected.moodAfter : afterSel.value;
+
+      const optionsHtml = `<option value="">Sin especificar</option>` + lists.moods.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+      beforeSel.innerHTML = optionsHtml;
+      afterSel.innerHTML = optionsHtml;
+      if (curBefore && lists.moods.includes(curBefore)) beforeSel.value = curBefore;
+      if (curAfter && lists.moods.includes(curAfter)) afterSel.value = curAfter;
+
+      renderCheckboxGroup('epTypesBox', 'epTypes', lists.episodeTypes, selected.types || []);
+      renderCheckboxGroup('epReasonsBox', 'epReasons', lists.reasons, selected.reasons || []);
+      renderCheckboxGroup('epMedsBox', 'epMeds', lists.medications, selected.medications || []);
+      renderCheckboxGroup('epExercisesBox', 'epExercises', lists.exercises, selected.exercises || []);
+    }
+
+    function renderCheckboxGroup(containerId, name, items, checkedList) {
+      document.getElementById(containerId).innerHTML = items.map(item => `
+        <label class="chip-check">
+          <input type="checkbox" name="${name}" value="${escapeHtml(item)}" ${checkedList.includes(item) ? 'checked' : ''} />
+          <span>${escapeHtml(item)}</span>
+        </label>
+      `).join('');
+    }
+
+    function renderWeekView() {
+      const start = getStartOfWeek(state.selectedDate);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 6);
+      const fmtShort = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+      periodTitle.textContent = `${fmtShort.format(start)} – ${fmtShort.format(end)} ${end.getFullYear()}`;
+
+      const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+      const today = new Date();
+      let html = '';
+
+      for (let i = 0; i < 7; i++) {
+        const current = new Date(start);
+        current.setDate(start.getDate() + i);
+        const key = toDateKey(current);
+        const items = state.data.records[key] || [];
+        const eps = state.data.episodes[key] || [];
+        const phys = state.data.physical[key] || [];
+
+        html += `
+          <div class="week-day-card ${items.length ? 'has-data' : ''} ${eps.length ? 'has-episode' : ''} ${isSameDay(current, today) ? 'is-today' : ''}" onclick="openDay('${key}')">
+            <div class="week-day-header">
+              <div class="week-day-name">${dayNames[i]}</div>
+              <div class="week-day-num">${current.getDate()}</div>
+            </div>
+            <div class="week-preview">
+              ${items.slice(0, 2).map(it => `<div class="week-preview-item">${escapeHtml(it.name)}</div>`).join('')}
+            </div>
+            <div class="count-pills">
+              <div class="count-pill">${items.length ? `${items.length} alim.` : 'Sin alim.'}</div>
+              ${eps.length ? `<div class="count-pill ep">${eps.length} ep.</div>` : ''}
+              ${phys.length ? `<div class="count-pill phys" title="${escapeHtml(phys.join(', '))}">🩺 ${phys.length}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
+      document.getElementById('weekGrid').innerHTML = html;
+    }
+
+    function renderMonthView() {
+      const year = state.selectedDate.getFullYear();
+      const month = state.selectedDate.getMonth();
+      periodTitle.textContent = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(state.selectedDate);
+
+      const startCalendar = getStartOfWeek(new Date(year, month, 1));
+      const today = new Date();
+      let html = '';
+
+      for (let i = 0; i < 42; i++) {
+        const current = new Date(startCalendar);
+        current.setDate(startCalendar.getDate() + i);
+        const key = toDateKey(current);
+        const items = state.data.records[key] || [];
+        const eps = state.data.episodes[key] || [];
+        const phys = state.data.physical[key] || [];
+
+        html += `
+          <div class="month-cell ${current.getMonth() !== month ? 'other-month' : ''} ${items.length ? 'has-data' : ''} ${isSameDay(current, today) ? 'is-today' : ''}" onclick="openDay('${key}')">
+            <span class="month-day-num">${current.getDate()}</span>
+            <div class="month-dots">
+              ${items.length ? `<span class="month-dot" title="Alimentos">${items.length}</span>` : ''}
+              ${eps.length ? `<span class="month-dot ep" title="Episodios">${eps.length}</span>` : ''}
+              ${phys.length ? `<span class="month-dot phys" title="${escapeHtml(phys.join(', '))}">•</span>` : ''}
+            </div>
+          </div>
+        `;
+      }
+      document.getElementById('monthGrid').innerHTML = html;
+    }
+
+    // ==========================================
+    // 5. ANÁLISIS, CONCLUSIONES Y GRÁFICAS
+    // ==========================================
+    function setAnalyticsRange(mode) {
+      const today = new Date();
+      const startInp = document.getElementById('anStart');
+      const endInp = document.getElementById('anEnd');
+      if (mode === 30) {
+        const s = new Date(today);
+        s.setDate(today.getDate() - 29);
+        startInp.value = toDateKey(s);
+        endInp.value = toDateKey(today);
+      } else if (mode === 'month') {
+        startInp.value = toDateKey(new Date(today.getFullYear(), today.getMonth(), 1));
+        endInp.value = toDateKey(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+      } else if (mode === 'all') {
+        const allKeys = Array.from(new Set([
+          ...Object.keys(state.data.records),
+          ...Object.keys(state.data.episodes),
+          ...Object.keys(state.data.physical)
+        ])).sort();
+        startInp.value = allKeys[0] || toDateKey(today);
+        endInp.value = allKeys[allKeys.length - 1] || toDateKey(today);
+      }
+    }
+
+    document.getElementById('anRange30').addEventListener('click', () => { setAnalyticsRange(30); renderAnalytics(); });
+    document.getElementById('anRangeMonth').addEventListener('click', () => { setAnalyticsRange('month'); renderAnalytics(); });
+    document.getElementById('anRangeAll').addEventListener('click', () => { setAnalyticsRange('all'); renderAnalytics(); });
+    document.getElementById('anApplyBtn').addEventListener('click', renderAnalytics);
+
+    function destroyChart(id) {
+      if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+    }
+
+    function countMap(arr) {
+      const m = {};
+      arr.forEach(x => { if (x) m[x] = (m[x] || 0) + 1; });
+      return Object.entries(m).sort((a, b) => b[1] - a[1]);
+    }
+
+    function renderAnalytics() {
+      const startVal = document.getElementById('anStart').value;
+      const endVal = document.getElementById('anEnd').value;
+      if (!startVal || !endVal || startVal > endVal) return;
+
+      const allKeys = new Set([
+        ...Object.keys(state.data.records).filter(k => k >= startVal && k <= endVal),
+        ...Object.keys(state.data.episodes).filter(k => k >= startVal && k <= endVal),
+        ...Object.keys(state.data.physical).filter(k => k >= startVal && k <= endVal)
+      ]);
+      const sortedKeys = Array.from(allKeys).sort();
+
+      let totalEpisodes = 0;
+      let physDays = 0;
+      let patternCount = 0;
+      const allReasons = [];
+      const allMoodBefore = [];
+      const allMoodAfter = [];
+      const allTypes = [];
+      const physEpisodeCounts = {};
+      const dayOfWeekCounts = [0, 0, 0, 0, 0, 0, 0];
+      const dayOfWeekNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+      const timelineLabels = [];
+      const timelineEpisodes = [];
+      const timelinePhysical = [];
+
+      sortedKeys.forEach(k => {
+        const eps = state.data.episodes[k] || [];
+        const phys = state.data.physical[k] || [];
+        totalEpisodes += eps.length;
+        if (phys.length > 0) physDays++;
+
+        timelineLabels.push(k.slice(5));
+        timelineEpisodes.push(eps.length);
+        timelinePhysical.push(phys.length);
+
+        const dow = parseDateKey(k).getDay();
+        dayOfWeekCounts[dow] += eps.length;
+
+        eps.forEach(ep => {
+          if (ep.learnedPattern) patternCount++;
+          const mb = ep.moodBefore || ep.mood;
+          if (mb) allMoodBefore.push(mb);
+          if (ep.moodAfter) allMoodAfter.push(ep.moodAfter);
+          (ep.reasons || []).forEach(r => allReasons.push(r));
+          (ep.types || []).forEach(t => allTypes.push(t));
+        });
+
+        phys.forEach(st => {
+          physEpisodeCounts[st] = (physEpisodeCounts[st] || 0) + eps.length;
+        });
+      });
+
+      document.getElementById('kpiDays').textContent = sortedKeys.length;
+      document.getElementById('kpiEpisodes').textContent = totalEpisodes;
+      document.getElementById('kpiPhysDays').textContent = physDays;
+      document.getElementById('kpiPatterns').textContent = patternCount;
+
+      const reasonPairs = countMap(allReasons);
+      const beforePairs = countMap(allMoodBefore);
+      const afterPairs = countMap(allMoodAfter);
+      const typePairs = countMap(allTypes);
+      const physPairs = Object.entries(physEpisodeCounts).sort((a, b) => b[1] - a[1]);
+
+      const insights = [];
+      if (totalEpisodes === 0) {
+        insights.push('No se han registrado episodios en este periodo.');
+      } else {
+        if (reasonPairs.length) insights.push(`El detonante más frecuente es "${reasonPairs[0][0]}" (${reasonPairs[0][1]} veces).`);
+        if (beforePairs.length) insights.push(`La emoción previa más repetida es "${beforePairs[0][0]}" (${beforePairs[0][1]} veces).`);
+        if (afterPairs.length) insights.push(`La emoción posterior más repetida es "${afterPairs[0][0]}" (${afterPairs[0][1]} veces).`);
+        if (patternCount > 0) insights.push(`Se han marcado ${patternCount} episodios como posible patrón o hábito aprendido.`);
+        const maxDow = Math.max(...dayOfWeekCounts);
+        if (maxDow > 0) insights.push(`El día con más incidencias es el ${dayOfWeekNames[dayOfWeekCounts.indexOf(maxDow)]} (${maxDow} episodios).`);
+        if (physPairs.length && physPairs[0][1] > 0) insights.push(`Los días con "${physPairs[0][0]}" coinciden con ${physPairs[0][1]} episodios.`);
+      }
+      document.getElementById('insightsList').innerHTML = insights.map(i => `<li>${escapeHtml(i)}</li>`).join('');
+
+      if (!window.Chart) return;
+
+      destroyChart('timeline');
+      charts.timeline = new Chart(document.getElementById('timelineChart'), {
+        type: 'bar',
+        data: {
+          labels: timelineLabels,
+          datasets: [
+            { label: 'Episodios', data: timelineEpisodes, backgroundColor: '#6366f1', borderRadius: 6 },
+            { label: 'Indicadores físicos', data: timelinePhysical, backgroundColor: '#f43f5e', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      destroyChart('reasons');
+      charts.reasons = new Chart(document.getElementById('reasonsChart'), {
+        type: 'bar',
+        data: {
+          labels: reasonPairs.map(p => p[0]),
+          datasets: [{ label: 'Frecuencia', data: reasonPairs.map(p => p[1]), backgroundColor: '#ef4444', borderRadius: 6 }]
+        },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      const allMoodLabels = Array.from(new Set([...allMoodBefore, ...allMoodAfter]));
+      destroyChart('mood');
+      charts.mood = new Chart(document.getElementById('moodChart'), {
+        type: 'bar',
+        data: {
+          labels: allMoodLabels,
+          datasets: [
+            { label: 'Antes', data: allMoodLabels.map(l => allMoodBefore.filter(x => x === l).length), backgroundColor: '#f59e0b', borderRadius: 6 },
+            { label: 'Después', data: allMoodLabels.map(l => allMoodAfter.filter(x => x === l).length), backgroundColor: '#6366f1', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      destroyChart('types');
+      charts.types = new Chart(document.getElementById('typesChart'), {
+        type: 'bar',
+        data: {
+          labels: typePairs.map(p => p[0]),
+          datasets: [{ label: 'Registros', data: typePairs.map(p => p[1]), backgroundColor: '#6366f1', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      destroyChart('physical');
+      charts.physical = new Chart(document.getElementById('physicalChart'), {
+        type: 'bar',
+        data: {
+          labels: physPairs.map(p => p[0]),
+          datasets: [{ label: 'Episodios', data: physPairs.map(p => p[1]), backgroundColor: '#f43f5e', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+    }
+
+
+    // ==========================================
+    // 5B. HISTORIAL UNIFICADO Y AUTOCOMPLETADO POR PREFIJO
+    // ==========================================
+    function buildFieldHistory(field) {
+      const counts = new Map();
+      const addVal = (raw, meta = '') => {
+        if (!raw) return;
+        const val = String(raw).trim();
+        if (!val) return;
+        const key = val.toLowerCase();
+        const prev = counts.get(key);
+        if (prev) {
+          prev.count += 1;
+          if (meta && !prev.meta) prev.meta = meta;
+        } else {
+          counts.set(key, { value: val, count: 1, meta });
+        }
+      };
+
+      Object.values(state.data.records || {}).forEach(list => {
+        (list || []).forEach(it => {
+          if (field === 'foodName') addVal(it.name, `${it.qty || ''} ${it.unit || ''} · ${it.meal || ''}`.trim());
+          if (field === 'foodThoughts') addVal(it.thoughts);
+          if (field === 'foodNotes') addVal(it.notes);
+        });
+      });
+
+      Object.values(state.data.episodes || {}).forEach(list => {
+        (list || []).forEach(ep => {
+          if (field === 'epPlace') addVal(ep.place);
+          if (field === 'epNotes') addVal(ep.notes);
+        });
+      });
+
+      return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, 'es'));
+    }
+
+    function attachPrefixAutocomplete(inputId, listId, field, onSelectItem) {
+      const inp = document.getElementById(inputId);
+      const listEl = document.getElementById(listId);
+      if (!inp || !listEl) return;
+
+      const renderMatches = () => {
+        const q = (inp.value || '').trim().toLowerCase();
+        if (!q) {
+          listEl.classList.remove('open');
+          listEl.innerHTML = '';
+          return;
+        }
+        const history = buildFieldHistory(field);
+        const matches = history.filter(item => item.value.toLowerCase().startsWith(q)).slice(0, 8);
+        if (!matches.length) {
+          listEl.classList.remove('open');
+          listEl.innerHTML = '';
+          return;
+        }
+        listEl.innerHTML = matches.map(m => `
+          <div class="autocomplete-item" data-val="${escapeHtml(m.value)}">
+            <span>${escapeHtml(m.value)}</span>
+            <span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(m.meta || `${m.count}x`)}</span>
+          </div>
+        `).join('');
+        listEl.classList.add('open');
+
+        listEl.querySelectorAll('.autocomplete-item').forEach(row => {
+          row.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const chosen = row.dataset.val;
+            inp.value = chosen;
+            listEl.classList.remove('open');
+            if (onSelectItem) onSelectItem(chosen);
+          });
+        });
+      };
+
+      inp.addEventListener('input', renderMatches);
+      inp.addEventListener('focus', renderMatches);
+      inp.addEventListener('blur', () => { setTimeout(() => listEl.classList.remove('open'), 120); });
+    }
+
+    attachPrefixAutocomplete('foodName', 'ac_foodName', 'foodName', (chosen) => {
+      // Buscar el registro más reciente de ese alimento para agilizar unidad/comida/hinchazón si se desea
+      const keys = Object.keys(state.data.records || {}).sort().reverse();
+      for (const k of keys) {
+        const found = (state.data.records[k] || []).find(it => (it.name || '').toLowerCase() === chosen.toLowerCase());
+        if (found) {
+          if (found.unit) document.getElementById('foodUnit').value = found.unit;
+          if (found.meal) document.getElementById('foodMeal').value = found.meal;
+          break;
+        }
+      }
+    });
+    attachPrefixAutocomplete('foodThoughts', 'ac_foodThoughts', 'foodThoughts');
+    attachPrefixAutocomplete('foodNotes', 'ac_foodNotes', 'foodNotes');
+    attachPrefixAutocomplete('epPlace', 'ac_epPlace', 'epPlace');
+    attachPrefixAutocomplete('epNotes', 'ac_epNotes', 'epNotes');
+
+    // ==========================================
+    // 6. ACCIONES CRUD Y NAVEGACIÓN
+    // ==========================================
+    window.openDay = function(dateKey) {
+      resetFoodForm();
+      resetEpisodeForm();
+      state.selectedDate = parseDateKey(dateKey);
+      state.view = 'day';
+      render();
+    };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => { state.view = btn.dataset.view; render(); });
+    });
+    document.getElementById('subtabFoodBtn').addEventListener('click', () => { state.daySubtab = 'food'; renderDayView(); });
+    document.getElementById('subtabEpisodeBtn').addEventListener('click', () => { state.daySubtab = 'episode'; renderDayView(); });
+
+    document.getElementById('prevBtn').addEventListener('click', () => {
+      const d = state.selectedDate;
+      if (state.view === 'day') state.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+      if (state.view === 'week') state.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7);
+      if (state.view === 'month') state.selectedDate = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+      render();
+    });
+    document.getElementById('nextBtn').addEventListener('click', () => {
+      const d = state.selectedDate;
+      if (state.view === 'day') state.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      if (state.view === 'week') state.selectedDate = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
+      if (state.view === 'month') state.selectedDate = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      render();
+    });
+    todayBtn.addEventListener('click', () => { state.selectedDate = new Date(); render(); });
+
+    const foodForm = document.getElementById('foodForm');
+    foodForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = toDateKey(state.selectedDate);
+      const editId = document.getElementById('editId').value;
+      const entry = {
+        id: editId || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        name: document.getElementById('foodName').value.trim(),
+        qty: parseFloat(document.getElementById('foodQty').value),
+        unit: document.getElementById('foodUnit').value,
+        meal: document.getElementById('foodMeal').value,
+        hunger: document.getElementById('foodHunger').value,
+        satiety: document.getElementById('foodSatiety').value,
+        thoughts: document.getElementById('foodThoughts').value.trim(),
+        bloatBefore: document.getElementById('foodBloatBefore').checked,
+        bloatAfter: document.getElementById('foodBloatAfter').checked,
+        notes: document.getElementById('foodNotes').value.trim()
+      };
+      if (!state.data.records[key]) state.data.records[key] = [];
+      if (editId) {
+        const idx = state.data.records[key].findIndex(i => i.id === editId);
+        if (idx !== -1) state.data.records[key][idx] = entry;
+      } else state.data.records[key].push(entry);
+      await saveEncryptedData();
+      resetFoodForm();
+      render();
+    });
+
+    window.editEntry = function(id) {
+      const key = toDateKey(state.selectedDate);
+      const item = (state.data.records[key] || []).find(i => String(i.id) === String(id));
+      if (!item) return;
+      state.daySubtab = 'food';
+      renderDayView();
+      document.getElementById('editId').value = item.id;
+      document.getElementById('foodName').value = item.name || '';
+      document.getElementById('foodQty').value = item.qty !== undefined && item.qty !== null ? item.qty : '';
+      document.getElementById('foodUnit').value = item.unit || 'g';
+      document.getElementById('foodMeal').value = item.meal || 'Comida';
+      document.getElementById('foodHunger').value = item.hunger !== undefined && item.hunger !== null ? item.hunger : '';
+      document.getElementById('foodSatiety').value = item.satiety !== undefined && item.satiety !== null ? item.satiety : '';
+      document.getElementById('foodThoughts').value = item.thoughts || '';
+      document.getElementById('foodBloatBefore').checked = Boolean(item.bloatBefore);
+      document.getElementById('foodBloatAfter').checked = Boolean(item.bloatAfter);
+      document.getElementById('foodNotes').value = item.notes || '';
+      document.getElementById('formTitle').textContent = 'Editando alimento';
+      document.getElementById('submitBtn').textContent = 'Actualizar';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+      const formEl = document.getElementById('foodForm');
+      if (formEl && formEl.scrollIntoView) {
+        formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      document.getElementById('foodName').focus();
+    };
+    window.deleteEntry = async function(id) {
+      const key = toDateKey(state.selectedDate);
+      if (!state.data.records[key]) return;
+      state.data.records[key] = state.data.records[key].filter(i => i.id !== id);
+      if (!state.data.records[key].length) delete state.data.records[key];
+      await saveEncryptedData();
+      render();
+    };
+    function resetFoodForm() {
+      foodForm.reset();
+      document.getElementById('editId').value = '';
+      document.getElementById('formTitle').textContent = 'Añadir alimento';
+      document.getElementById('submitBtn').textContent = 'Guardar';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+    document.getElementById('cancelEditBtn').addEventListener('click', resetFoodForm);
+
+    const episodeForm = document.getElementById('episodeForm');
+    function getCheckedValues(name) { return Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map(el => el.value); }
+    episodeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = toDateKey(state.selectedDate);
+      const editId = document.getElementById('editEpId').value;
+      const episode = {
+        id: editId || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        time: document.getElementById('epTime').value,
+        place: document.getElementById('epPlace').value.trim(),
+        company: document.getElementById('epCompany').value,
+        foodOrigin: document.getElementById('epFoodOrigin').value,
+        hungerBefore: document.getElementById('epHungerBefore').value,
+        satietyAfter: document.getElementById('epSatietyAfter').value,
+        moodBefore: document.getElementById('epMoodBefore').value,
+        moodAfter: document.getElementById('epMoodAfter').value,
+        learnedPattern: document.getElementById('epLearnedPattern').checked,
+        types: getCheckedValues('epTypes'),
+        reasons: getCheckedValues('epReasons'),
+        medications: getCheckedValues('epMeds'),
+        exercises: getCheckedValues('epExercises'),
+        notes: document.getElementById('epNotes').value.trim()
+      };
+      if (!state.data.episodes[key]) state.data.episodes[key] = [];
+      if (editId) {
+        const idx = state.data.episodes[key].findIndex(i => i.id === editId);
+        if (idx !== -1) state.data.episodes[key][idx] = episode;
+      } else state.data.episodes[key].push(episode);
+      await saveEncryptedData();
+      resetEpisodeForm();
+      render();
+    });
+
+    window.editEpisode = function(id) {
+      const key = toDateKey(state.selectedDate);
+      const ep = (state.data.episodes[key] || []).find(i => i.id === id);
+      if (!ep) return;
+      state.daySubtab = 'episode';
+      renderDayView();
+      document.getElementById('editEpId').value = ep.id;
+      document.getElementById('epTime').value = ep.time || '';
+      document.getElementById('epPlace').value = ep.place || '';
+      document.getElementById('epCompany').value = ep.company || '';
+      document.getElementById('epFoodOrigin').value = ep.foodOrigin || '';
+      document.getElementById('epHungerBefore').value = ep.hungerBefore || '';
+      document.getElementById('epSatietyAfter').value = ep.satietyAfter || '';
+      document.getElementById('epLearnedPattern').checked = Boolean(ep.learnedPattern);
+      document.getElementById('epNotes').value = ep.notes || '';
+      renderEpisodeFormOptions(ep);
+      document.getElementById('epFormTitle').textContent = 'Editando episodio';
+      document.getElementById('epSubmitBtn').textContent = 'Actualizar episodio';
+      document.getElementById('cancelEpEditBtn').classList.remove('hidden');
+    };
+    window.deleteEpisode = async function(id) {
+      const key = toDateKey(state.selectedDate);
+      if (!state.data.episodes[key]) return;
+      state.data.episodes[key] = state.data.episodes[key].filter(i => i.id !== id);
+      if (!state.data.episodes[key].length) delete state.data.episodes[key];
+      await saveEncryptedData();
+      render();
+    };
+    function resetEpisodeForm() {
+      episodeForm.reset();
+      document.getElementById('editEpId').value = '';
+      setDefaultEpTime();
+      document.getElementById('epFormTitle').textContent = 'Registrar episodio';
+      document.getElementById('epSubmitBtn').textContent = 'Guardar episodio';
+      document.getElementById('cancelEpEditBtn').classList.add('hidden');
+      renderEpisodeFormOptions({});
+    }
+    document.getElementById('cancelEpEditBtn').addEventListener('click', resetEpisodeForm);
+
+    // ==========================================
+    // 7. CONFIGURACIÓN DE LISTAS
+    // ==========================================
+    const configModal = document.getElementById('configModal');
+    document.getElementById('openConfigBtn').addEventListener('click', () => { renderConfigModal(); configModal.classList.add('open'); });
+    document.getElementById('closeConfigBtn').addEventListener('click', () => { configModal.classList.remove('open'); renderDayView(); });
+    configModal.addEventListener('click', (e) => { if (e.target === configModal) { configModal.classList.remove('open'); renderDayView(); } });
+
+    function renderConfigModal() {
+      document.getElementById('configSectionsContainer').innerHTML = Object.keys(LIST_LABELS).map(listKey => `
+        <div class="config-section">
+          <label style="display:block; margin-bottom:0.4rem;">${LIST_LABELS[listKey]}</label>
+          <div class="config-add-row">
+            <input type="text" id="cfgInput_${listKey}" placeholder="Añadir nueva opción..." />
+            <button type="button" class="btn btn-primary" onclick="addConfigItem('${listKey}')">+</button>
+          </div>
+          <div class="config-tags">
+            ${(state.data.lists[listKey] || []).map((val, idx) => `
+              <span class="config-tag">${escapeHtml(val)}<button type="button" onclick="removeConfigItem('${listKey}', ${idx})">&times;</button></span>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+    window.addConfigItem = async function(listKey) {
+      const inp = document.getElementById(`cfgInput_${listKey}`);
+      const val = inp.value.trim();
+      if (!val) return;
+      if (!state.data.lists[listKey]) state.data.lists[listKey] = [];
+      if (!state.data.lists[listKey].includes(val)) {
+        state.data.lists[listKey].push(val);
+        await saveEncryptedData();
+        renderConfigModal();
+      }
+      inp.value = '';
+    };
+    window.removeConfigItem = async function(listKey, idx) {
+      state.data.lists[listKey].splice(idx, 1);
+      await saveEncryptedData();
+      renderConfigModal();
+    };
+
+    // ==========================================
+    // 8. EXPORTACIÓN A PDF Y EXCEL
+    // ==========================================
+    const exportModal = document.getElementById('exportModal');
+    const exportStart = document.getElementById('exportStart');
+    const exportEnd = document.getElementById('exportEnd');
+
+    document.getElementById('openExportBtn').addEventListener('click', () => {
+      const currentKey = toDateKey(state.selectedDate);
+      exportStart.value = currentKey;
+      exportEnd.value = currentKey;
+      exportModal.classList.add('open');
+    });
+    document.getElementById('closeExportBtn').addEventListener('click', () => exportModal.classList.remove('open'));
+    exportModal.addEventListener('click', (e) => { if (e.target === exportModal) exportModal.classList.remove('open'); });
+
+    document.getElementById('rangeToday').addEventListener('click', () => {
+      const k = toDateKey(new Date()); exportStart.value = k; exportEnd.value = k;
+    });
+    document.getElementById('rangeWeek').addEventListener('click', () => {
+      const start = getStartOfWeek(state.selectedDate);
+      const end = new Date(start); end.setDate(start.getDate() + 6);
+      exportStart.value = toDateKey(start); exportEnd.value = toDateKey(end);
+    });
+    document.getElementById('rangeMonth').addEventListener('click', () => {
+      const d = state.selectedDate;
+      exportStart.value = toDateKey(new Date(d.getFullYear(), d.getMonth(), 1));
+      exportEnd.value = toDateKey(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    });
+
+    function getExportRangeData(startVal, endVal) {
+      const foodKeys = Object.keys(state.data.records).filter(k => k >= startVal && k <= endVal && state.data.records[k].length > 0).sort();
+      const epKeys = Object.keys(state.data.episodes).filter(k => k >= startVal && k <= endVal && state.data.episodes[k].length > 0).sort();
+      const physKeys = Object.keys(state.data.physical).filter(k => k >= startVal && k <= endVal && state.data.physical[k].length > 0).sort();
+      return { foodKeys, epKeys, physKeys };
+    }
+
+    document.getElementById('generateExcelBtn').addEventListener('click', () => {
+      const startVal = exportStart.value;
+      const endVal = exportEnd.value;
+      if (!startVal || !endVal || startVal > endVal) { alert('Selecciona un rango de fechas válido.'); return; }
+
+      const { foodKeys, epKeys, physKeys } = getExportRangeData(startVal, endVal);
+      if (!foodKeys.length && !epKeys.length && !physKeys.length) {
+        alert('No hay datos en el rango seleccionado.');
+        return;
+      }
+      if (!window.XLSX) { alert('No se pudo cargar el módulo de Excel.'); return; }
+
+      const wb = XLSX.utils.book_new();
+
+      const foodRows = [['Fecha', 'Comida', 'Alimento', 'Cantidad', 'Unidad', 'Hambre (1-10)', 'Saciedad (1-10)', 'Hinchazón antes', 'Hinchazón después', 'Pensamientos/Dificultad', 'Notas']];
+      foodKeys.forEach(k => {
+        const items = [...state.data.records[k]].sort((a, b) => MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal));
+        items.forEach(it => foodRows.push([k, it.meal, it.name, it.qty, it.unit, it.hunger || '', it.satiety || '', it.bloatBefore ? 'Sí' : 'No', it.bloatAfter ? 'Sí' : 'No', it.thoughts || '', it.notes || '']));
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(foodRows), 'Alimentos');
+
+      const epRows = [['Fecha', 'Hora', 'Lugar', 'Compañía', 'Origen', 'Hambre antes', 'Saciedad después', 'Emoción previa', 'Emoción posterior', 'Patrón aprendido', 'Tipo', 'Razones', 'Medicación', 'Ejercicio', 'Observaciones']];
+      epKeys.forEach(k => {
+        const eps = [...state.data.episodes[k]].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        eps.forEach(ep => epRows.push([
+          k, ep.time || '', ep.place || '', ep.company || '', ep.foodOrigin || '',
+          ep.hungerBefore || '', ep.satietyAfter || '', ep.moodBefore || ep.mood || '', ep.moodAfter || '',
+          ep.learnedPattern ? 'Sí' : 'No', (ep.types || []).join(', '), (ep.reasons || []).join(', '),
+          (ep.medications || []).join(', '), (ep.exercises || []).join(', '), ep.notes || ''
+        ]));
+      });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(epRows), 'Episodios');
+
+      const physRows = [['Fecha', 'Estados físicos']];
+      physKeys.forEach(k => physRows.push([k, (state.data.physical[k] || []).join(', ')]));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(physRows), 'Estado Físico');
+
+      XLSX.writeFile(wb, `NutriDiario_${startVal}_${endVal}.xlsx`);
+      exportModal.classList.remove('open');
+    });
+
+    document.getElementById('generatePdfBtn').addEventListener('click', () => {
+      const startVal = exportStart.value;
+      const endVal = exportEnd.value;
+      if (!startVal || !endVal || startVal > endVal) { alert('Selecciona un rango de fechas válido.'); return; }
+
+      const { foodKeys, epKeys, physKeys } = getExportRangeData(startVal, endVal);
+      if (!foodKeys.length && !epKeys.length && !physKeys.length) {
+        alert('No hay registros en el rango seleccionado.');
+        return;
+      }
+      if (!window.jspdf) { window.print(); return; }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+      const dateFmt = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+      doc.setFontSize(17);
+      doc.setTextColor(16, 185, 129);
+      doc.text('NutriDiario - Informe Privado', 14, 18);
+      doc.setFontSize(10.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Periodo: ${startVal} al ${endVal}`, 14, 25);
+
+      let currentY = 32;
+
+      if (foodKeys.length > 0) {
+        const foodRows = [];
+        foodKeys.forEach(k => {
+          const items = [...state.data.records[k]].sort((a, b) => MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal));
+          items.forEach(it => foodRows.push([
+            dateFmt.format(parseDateKey(k)), it.meal, it.name, `${it.qty} ${it.unit}`,
+            `${it.hunger || '-'}/${it.satiety || '-'}`, it.thoughts || it.notes || '-'
+          ]));
+        });
+        doc.autoTable({
+          startY: currentY,
+          head: [['Fecha', 'Comida', 'Alimento', 'Cantidad', 'H/S', 'Pensamientos / Notas']],
+          body: foodRows,
+          theme: 'striped',
+          headStyles: { fillColor: [16, 185, 129], textColor: 255 },
+          styles: { fontSize: 8.5, cellPadding: 2.3 }
+        });
+        currentY = doc.lastAutoTable.finalY + 10;
+      }
+
+      if (epKeys.length > 0) {
+        doc.setFontSize(13);
+        doc.setTextColor(99, 102, 241);
+        doc.text('Episodios y Bienestar', 14, currentY);
+        currentY += 4;
+        const epRows = [];
+        epKeys.forEach(k => {
+          const eps = [...state.data.episodes[k]].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+          eps.forEach(ep => {
+            const ctx = [ep.place, ep.company, ep.foodOrigin].filter(Boolean).join(' · ') || '-';
+            const moods = `${ep.moodBefore || ep.mood || '-'} → ${ep.moodAfter || '-'}`;
+            epRows.push([
+              `${dateFmt.format(parseDateKey(k))} ${ep.time || ''}`,
+              (ep.types || []).join(', ') || '-',
+              ctx, moods,
+              ep.learnedPattern ? 'Sí' : 'No',
+              (ep.reasons || []).join(', ') || '-',
+              ep.notes || '-'
+            ]);
+          });
+        });
+        doc.autoTable({
+          startY: currentY,
+          head: [['Fecha/Hora', 'Tipo', 'Contexto', 'Emoción', 'Patrón', 'Razones', 'Observaciones']],
+          body: epRows,
+          theme: 'striped',
+          headStyles: { fillColor: [99, 102, 241], textColor: 255 },
+          styles: { fontSize: 7.8, cellPadding: 2 }
+        });
+        currentY = doc.lastAutoTable.finalY + 10;
+      }
+
+      if (physKeys.length > 0) {
+        doc.setFontSize(13);
+        doc.setTextColor(244, 63, 94);
+        doc.text('Estado Físico', 14, currentY);
+        currentY += 4;
+        const physRows = physKeys.map(k => [dateFmt.format(parseDateKey(k)), (state.data.physical[k] || []).join(', ')]);
+        doc.autoTable({
+          startY: currentY,
+          head: [['Fecha', 'Estados registrados']],
+          body: physRows,
+          theme: 'striped',
+          headStyles: { fillColor: [244, 63, 94], textColor: 255 },
+          styles: { fontSize: 9, cellPadding: 2.5 }
+        });
+      }
+
+      doc.save(`NutriDiario_${startVal}_${endVal}.pdf`);
+      exportModal.classList.remove('open');
+    });
+
+    initLockScreen();
+  </script>
+</body>
+</html>
