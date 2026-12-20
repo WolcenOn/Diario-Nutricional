@@ -2319,7 +2319,61 @@
       const foodKeys = Object.keys(state.data.records).filter(k => k >= startVal && k <= endVal && state.data.records[k].length > 0).sort();
       const epKeys = Object.keys(state.data.episodes).filter(k => k >= startVal && k <= endVal && state.data.episodes[k].length > 0).sort();
       const physKeys = Object.keys(state.data.physical).filter(k => k >= startVal && k <= endVal && state.data.physical[k].length > 0).sort();
-      return { foodKeys, epKeys, physKeys };
+      const journalItems = (state.data.journal || []).filter(j => j.date >= startVal && j.date <= endVal).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      return { foodKeys, epKeys, physKeys, journalItems };
+    }
+
+    function computeRangeAnalytics(startVal, endVal) {
+      const allKeys = new Set([
+        ...Object.keys(state.data.records).filter(k => k >= startVal && k <= endVal),
+        ...Object.keys(state.data.episodes).filter(k => k >= startVal && k <= endVal),
+        ...Object.keys(state.data.physical).filter(k => k >= startVal && k <= endVal)
+      ]);
+      const sortedKeys = Array.from(allKeys).sort();
+      let totalEpisodes = 0;
+      let physDays = 0;
+      let patternCount = 0;
+      const allReasons = [], allMoodBefore = [], allMoodAfter = [], allTypes = [];
+      const physEpisodeCounts = {};
+      const dayOfWeekCounts = [0, 0, 0, 0, 0, 0, 0];
+      const dayOfWeekNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+      sortedKeys.forEach(k => {
+        const eps = state.data.episodes[k] || [];
+        const phys = state.data.physical[k] || [];
+        totalEpisodes += eps.length;
+        if (phys.length > 0) physDays++;
+        dayOfWeekCounts[parseDateKey(k).getDay()] += eps.length;
+        eps.forEach(ep => {
+          if (ep.learnedPattern) patternCount++;
+          toArray(ep.moodBefore !== undefined ? ep.moodBefore : ep.mood).forEach(m => allMoodBefore.push(m));
+          toArray(ep.moodAfter).forEach(m => allMoodAfter.push(m));
+          (ep.reasons || []).forEach(r => allReasons.push(r));
+          (ep.types || []).forEach(t => allTypes.push(t));
+        });
+        phys.forEach(st => { physEpisodeCounts[st] = (physEpisodeCounts[st] || 0) + eps.length; });
+      });
+
+      const reasonPairs = countMap(allReasons);
+      const beforePairs = countMap(allMoodBefore);
+      const afterPairs = countMap(allMoodAfter);
+      const typePairs = countMap(allTypes);
+      const physPairs = Object.entries(physEpisodeCounts).sort((a, b) => b[1] - a[1]);
+
+      const insights = [];
+      if (totalEpisodes === 0) {
+        insights.push('No se han registrado episodios en este periodo.');
+      } else {
+        if (reasonPairs.length) insights.push(`El detonante más frecuente es "${reasonPairs[0][0]}" (${reasonPairs[0][1]} veces).`);
+        if (beforePairs.length) insights.push(`La emoción previa más repetida es "${beforePairs[0][0]}" (${beforePairs[0][1]} veces).`);
+        if (afterPairs.length) insights.push(`La emoción posterior más repetida es "${afterPairs[0][0]}" (${afterPairs[0][1]} veces).`);
+        if (patternCount > 0) insights.push(`Se han marcado ${patternCount} episodios como posible patrón o hábito aprendido.`);
+        const maxDow = Math.max(...dayOfWeekCounts);
+        if (maxDow > 0) insights.push(`El día con más incidencias es el ${dayOfWeekNames[dayOfWeekCounts.indexOf(maxDow)]} (${maxDow} episodios).`);
+        if (physPairs.length && physPairs[0][1] > 0) insights.push(`Los días con "${physPairs[0][0]}" coinciden con ${physPairs[0][1]} episodios.`);
+      }
+
+      return { daysWithRecords: sortedKeys.length, totalEpisodes, physDays, patternCount, reasonPairs, beforePairs, afterPairs, typePairs, physPairs, insights };
     }
 
     document.getElementById('generateExcelBtn').addEventListener('click', () => {
@@ -2327,8 +2381,8 @@
       const endVal = exportEnd.value;
       if (!startVal || !endVal || startVal > endVal) { alert('Selecciona un rango de fechas válido.'); return; }
 
-      const { foodKeys, epKeys, physKeys } = getExportRangeData(startVal, endVal);
-      if (!foodKeys.length && !epKeys.length && !physKeys.length) {
+      const { foodKeys, epKeys, physKeys, journalItems } = getExportRangeData(startVal, endVal);
+      if (!foodKeys.length && !epKeys.length && !physKeys.length && !journalItems.length) {
         alert('No hay datos en el rango seleccionado.');
         return;
       }
@@ -2362,10 +2416,33 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(physRows), 'Estado Físico');
 
       const journalRows = [['Ámbito', 'Fecha ref.', 'Título', 'Contenido']];
-      (state.data.journal || []).filter(j => j.date >= startVal && j.date <= endVal).sort((a, b) => a.date.localeCompare(b.date)).forEach(j => {
+      journalItems.forEach(j => {
         journalRows.push([SCOPE_LABELS[j.scope] || 'Día', j.date, j.title || '', j.content || '']);
       });
-      if (journalRows.length > 1) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(journalRows), 'Diario');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(journalRows), 'Diario');
+
+      const an = computeRangeAnalytics(startVal, endVal);
+      const anRows = [
+        ['Indicador', 'Valor'],
+        ['Días con registro', an.daysWithRecords],
+        ['Total episodios', an.totalEpisodes],
+        ['Días con estado físico', an.physDays],
+        ['Patrones marcados', an.patternCount],
+        ['Entradas de diario', journalItems.length],
+        [],
+        ['Conclusiones automáticas'],
+        ...an.insights.map(i => [i]),
+        [],
+        ['Principales detonantes', 'Frecuencia'],
+        ...an.reasonPairs.map(p => [p[0], p[1]]),
+        [],
+        ['Emociones previas', 'Frecuencia'],
+        ...an.beforePairs.map(p => [p[0], p[1]]),
+        [],
+        ['Emociones posteriores', 'Frecuencia'],
+        ...an.afterPairs.map(p => [p[0], p[1]])
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(anRows), 'Análisis');
 
       XLSX.writeFile(wb, `NutriDiario_${startVal}_${endVal}.xlsx`);
       exportModal.classList.remove('open');
@@ -2376,8 +2453,8 @@
       const endVal = exportEnd.value;
       if (!startVal || !endVal || startVal > endVal) { alert('Selecciona un rango de fechas válido.'); return; }
 
-      const { foodKeys, epKeys, physKeys } = getExportRangeData(startVal, endVal);
-      if (!foodKeys.length && !epKeys.length && !physKeys.length) {
+      const { foodKeys, epKeys, physKeys, journalItems } = getExportRangeData(startVal, endVal);
+      if (!foodKeys.length && !epKeys.length && !physKeys.length && !journalItems.length) {
         alert('No hay registros en el rango seleccionado.');
         return;
       }
@@ -2386,6 +2463,10 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF();
       const dateFmt = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      const ensureSpace = (y, need = 25) => {
+        if (y + need > doc.internal.pageSize.getHeight() - 15) { doc.addPage(); return 18; }
+        return y;
+      };
 
       doc.setFontSize(17);
       doc.setTextColor(16, 185, 129);
@@ -2397,26 +2478,35 @@
       let currentY = 32;
 
       if (foodKeys.length > 0) {
+        doc.setFontSize(13);
+        doc.setTextColor(16, 185, 129);
+        doc.text('Alimentos', 14, currentY);
+        currentY += 4;
         const foodRows = [];
         foodKeys.forEach(k => {
           const items = [...state.data.records[k]].sort((a, b) => MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal));
-          items.forEach(it => foodRows.push([
-            dateFmt.format(parseDateKey(k)), it.meal, it.name, `${it.qty} ${it.unit}`,
-            `${it.hunger || '-'}/${it.satiety || '-'}`, it.thoughts || it.notes || '-'
-          ]));
+          items.forEach(it => {
+            const hinch = [it.bloatBefore ? 'Antes' : '', it.bloatAfter ? 'Después' : ''].filter(Boolean).join(', ') || 'No';
+            const pn = [it.thoughts, it.notes].filter(Boolean).join(' · ') || '-';
+            foodRows.push([
+              dateFmt.format(parseDateKey(k)), it.meal, it.name, `${it.qty} ${it.unit}`,
+              `${it.hunger || '-'}/${it.satiety || '-'}`, hinch, pn
+            ]);
+          });
         });
         doc.autoTable({
           startY: currentY,
-          head: [['Fecha', 'Comida', 'Alimento', 'Cantidad', 'H/S', 'Pensamientos / Notas']],
+          head: [['Fecha', 'Comida', 'Alimento', 'Cantidad', 'H/S', 'Hinchazón', 'Pensamientos / Notas']],
           body: foodRows,
           theme: 'striped',
           headStyles: { fillColor: [16, 185, 129], textColor: 255 },
-          styles: { fontSize: 8.5, cellPadding: 2.3 }
+          styles: { fontSize: 7.8, cellPadding: 2 }
         });
         currentY = doc.lastAutoTable.finalY + 10;
       }
 
       if (epKeys.length > 0) {
+        currentY = ensureSpace(currentY);
         doc.setFontSize(13);
         doc.setTextColor(99, 102, 241);
         doc.text('Episodios y Bienestar', 14, currentY);
@@ -2426,7 +2516,11 @@
           const eps = [...state.data.episodes[k]].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
           eps.forEach(ep => {
             const ctx = [ep.place, ep.company, ep.foodOrigin].filter(Boolean).join(' · ') || '-';
-            const moods = `${ep.moodBefore || ep.mood || '-'} → ${ep.moodAfter || '-'}`;
+            const mb = toArray(ep.moodBefore !== undefined ? ep.moodBefore : ep.mood).join(', ');
+            const ma = toArray(ep.moodAfter).join(', ');
+            const beforeStr = `${mb || '-'}${ep.moodBeforeNotes ? ' (' + ep.moodBeforeNotes + ')' : ''}`;
+            const afterStr = `${ma || '-'}${ep.moodAfterNotes ? ' (' + ep.moodAfterNotes + ')' : ''}`;
+            const moods = `Antes: ${beforeStr}\nDesp.: ${afterStr}`;
             epRows.push([
               `${dateFmt.format(parseDateKey(k))} ${ep.time || ''}`,
               (ep.types || []).join(', ') || '-',
@@ -2439,16 +2533,17 @@
         });
         doc.autoTable({
           startY: currentY,
-          head: [['Fecha/Hora', 'Tipo', 'Contexto', 'Emoción', 'Patrón', 'Razones', 'Observaciones']],
+          head: [['Fecha/Hora', 'Tipo', 'Contexto', 'Emociones y matices', 'Patrón', 'Razones', 'Observaciones']],
           body: epRows,
           theme: 'striped',
           headStyles: { fillColor: [99, 102, 241], textColor: 255 },
-          styles: { fontSize: 7.8, cellPadding: 2 }
+          styles: { fontSize: 7.5, cellPadding: 2 }
         });
         currentY = doc.lastAutoTable.finalY + 10;
       }
 
       if (physKeys.length > 0) {
+        currentY = ensureSpace(currentY);
         doc.setFontSize(13);
         doc.setTextColor(244, 63, 94);
         doc.text('Estado Físico', 14, currentY);
@@ -2460,9 +2555,56 @@
           body: physRows,
           theme: 'striped',
           headStyles: { fillColor: [244, 63, 94], textColor: 255 },
-          styles: { fontSize: 9, cellPadding: 2.5 }
+          styles: { fontSize: 8.8, cellPadding: 2.3 }
         });
+        currentY = doc.lastAutoTable.finalY + 10;
       }
+
+      if (journalItems.length > 0) {
+        currentY = ensureSpace(currentY);
+        doc.setFontSize(13);
+        doc.setTextColor(15, 118, 110);
+        doc.text('Diario', 14, currentY);
+        currentY += 4;
+        const jRows = journalItems.map(j => [
+          SCOPE_LABELS[j.scope] || 'Día',
+          formatJournalRef(j.scope, j.date),
+          j.title || '-',
+          j.content || '-'
+        ]);
+        doc.autoTable({
+          startY: currentY,
+          head: [['Ámbito', 'Referencia', 'Título', 'Contenido']],
+          body: jRows,
+          theme: 'striped',
+          headStyles: { fillColor: [15, 118, 110], textColor: 255 },
+          styles: { fontSize: 8, cellPadding: 2.2 }
+        });
+        currentY = doc.lastAutoTable.finalY + 10;
+      }
+
+      const an = computeRangeAnalytics(startVal, endVal);
+      currentY = ensureSpace(currentY, 35);
+      doc.setFontSize(13);
+      doc.setTextColor(30, 41, 59);
+      doc.text('Análisis y Conclusiones', 14, currentY);
+      currentY += 4;
+      const anBody = [
+        ['Días con registro', String(an.daysWithRecords)],
+        ['Total episodios', String(an.totalEpisodes)],
+        ['Días con estado físico', String(an.physDays)],
+        ['Patrones marcados', String(an.patternCount)],
+        ['Entradas de diario', String(journalItems.length)],
+        ...an.insights.map(i => ['Conclusión', i])
+      ];
+      doc.autoTable({
+        startY: currentY,
+        head: [['Indicador / Tipo', 'Detalle']],
+        body: anBody,
+        theme: 'striped',
+        headStyles: { fillColor: [51, 65, 85], textColor: 255 },
+        styles: { fontSize: 8.5, cellPadding: 2.2 }
+      });
 
       doc.save(`NutriDiario_${startVal}_${endVal}.pdf`);
       exportModal.classList.remove('open');
