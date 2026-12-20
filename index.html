@@ -179,7 +179,7 @@
     /* Navigation Tabs */
     .tabs {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       background: var(--surface);
       padding: 0.35rem;
       border-radius: var(--radius);
@@ -689,6 +689,7 @@
         <button class="tab-btn active" data-view="day">Vista Diaria</button>
         <button class="tab-btn" data-view="week">Semanal</button>
         <button class="tab-btn" data-view="month">Mensual</button>
+        <button class="tab-btn" data-view="journal">📓 Diario</button>
         <button class="tab-btn" data-view="analytics">📊 Análisis</button>
       </div>
 
@@ -846,12 +847,14 @@
                 <input type="number" id="epSatietyAfter" min="1" max="10" placeholder="1-10" />
               </div>
               <div class="form-group">
-                <label for="epMoodBefore">Emoción previa (antes)</label>
-                <select id="epMoodBefore"></select>
+                <label>Emociones previas (antes — selección múltiple)</label>
+                <div class="multi-select-box" id="epMoodBeforeBox"></div>
+                <input type="text" id="epMoodBeforeNotes" placeholder="Matices antes (ej. nudo en el estómago, impaciencia...)" style="margin-top:0.35rem;" />
               </div>
               <div class="form-group">
-                <label for="epMoodAfter">Emoción posterior (después)</label>
-                <select id="epMoodAfter"></select>
+                <label>Emociones posteriores (después — selección múltiple)</label>
+                <div class="multi-select-box" id="epMoodAfterBox"></div>
+                <input type="text" id="epMoodAfterNotes" placeholder="Matices después (ej. alivio momentáneo, culpa leve...)" style="margin-top:0.35rem;" />
               </div>
               <div class="form-group full-span">
                 <label class="check-inline">
@@ -918,6 +921,58 @@
             <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
           </div>
           <div class="month-grid" id="monthGrid"></div>
+        </div>
+      </section>
+
+      <!-- VISTA DIARIO -->
+      <section id="journalView" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span id="journalFormTitle">Nueva entrada de diario</span>
+            <button type="button" id="cancelJournalEditBtn" class="btn btn-outline hidden" style="padding: 0.25rem 0.6rem; font-size: 0.8rem;">Cancelar edición</button>
+          </div>
+          <form id="journalForm" class="episode-form">
+            <input type="hidden" id="editJournalId" />
+            <div class="form-group">
+              <label for="journalScope">Ámbito de la entrada</label>
+              <select id="journalScope">
+                <option value="day">Día concreto</option>
+                <option value="week">Semana</option>
+                <option value="month">Mes</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="journalDate">Fecha de referencia</label>
+              <input type="date" id="journalDate" required />
+            </div>
+            <div class="form-group full-span">
+              <label for="journalTitle">Título / resumen (opcional)</label>
+              <input type="text" id="journalTitle" placeholder="Ej. Reflexión de la semana, balance del mes, día difícil..." />
+            </div>
+            <div class="form-group full-span">
+              <label for="journalContent">Entrada detallada</label>
+              <textarea id="journalContent" style="min-height: 120px;" placeholder="Escribe aquí todo lo que quieras recoger con detalle..." required></textarea>
+            </div>
+            <div class="form-group full-span" style="flex-direction: row; justify-content: flex-end;">
+              <button type="submit" class="btn btn-primary" id="journalSubmitBtn">Guardar entrada</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Entradas del diario</span>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+              <select id="journalFilterScope" style="width:auto; padding:0.35rem 0.6rem; font-size:0.84rem;">
+                <option value="all">Todas</option>
+                <option value="day">Día</option>
+                <option value="week">Semana</option>
+                <option value="month">Mes</option>
+              </select>
+              <span id="journalCountBadge" style="font-size: 0.85rem; color: var(--text-muted);">0 entradas</span>
+            </div>
+          </div>
+          <div id="journalEntriesContainer"></div>
         </div>
       </section>
 
@@ -1150,6 +1205,7 @@
         records: {},
         episodes: {},
         physical: {},
+        journal: [],
         lists: structuredClone(DEFAULT_LISTS)
       }
     };
@@ -1299,6 +1355,7 @@
             records: decrypted.records || {},
             episodes: decrypted.episodes || {},
             physical: decrypted.physical || {},
+            journal: decrypted.journal || [],
             lists: { ...structuredClone(DEFAULT_LISTS), ...(decrypted.lists || {}) }
           };
         }
@@ -1369,10 +1426,11 @@
 
     function render() {
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.view === state.view));
-      document.getElementById('dateNavBar').classList.toggle('hidden', state.view === 'analytics');
+      document.getElementById('dateNavBar').classList.toggle('hidden', state.view === 'analytics' || state.view === 'journal');
       document.getElementById('dayView').classList.toggle('hidden', state.view !== 'day');
       document.getElementById('weekView').classList.toggle('hidden', state.view !== 'week');
       document.getElementById('monthView').classList.toggle('hidden', state.view !== 'month');
+      document.getElementById('journalView').classList.toggle('hidden', state.view !== 'journal');
       document.getElementById('analyticsView').classList.toggle('hidden', state.view !== 'analytics');
 
       todayBtn.style.display = isSameDay(state.selectedDate, new Date()) && state.view === 'day' ? 'none' : 'inline-block';
@@ -1380,6 +1438,7 @@
       if (state.view === 'day') renderDayView();
       if (state.view === 'week') renderWeekView();
       if (state.view === 'month') renderMonthView();
+      if (state.view === 'journal') renderJournalView();
       if (state.view === 'analytics') renderAnalytics();
     }
 
@@ -1466,8 +1525,12 @@
         epContainer.innerHTML = `<div class="empty-state">No hay episodios registrados para este día.</div>`;
       } else {
         epContainer.innerHTML = episodes.map(ep => {
-          const moodBefore = ep.moodBefore || ep.mood || '';
-          const moodAfter = ep.moodAfter || '';
+          const moodBeforeList = Array.isArray(ep.moodBefore) ? ep.moodBefore : ((ep.moodBefore || ep.mood) ? [ep.moodBefore || ep.mood] : []);
+          const moodAfterList = Array.isArray(ep.moodAfter) ? ep.moodAfter : (ep.moodAfter ? [ep.moodAfter] : []);
+          const moodBefore = moodBeforeList.join(', ');
+          const moodAfter = moodAfterList.join(', ');
+          const moodBeforeNotes = ep.moodBeforeNotes || '';
+          const moodAfterNotes = ep.moodAfterNotes || '';
           const scales = [
             ep.hungerBefore != null && ep.hungerBefore !== '' ? `Antes: ${ep.hungerBefore}/10` : '',
             ep.satietyAfter != null && ep.satietyAfter !== '' ? `Después: ${ep.satietyAfter}/10` : ''
@@ -1487,8 +1550,8 @@
                 ${ep.foodOrigin ? `<span class="tag tag-ctx">🛒 ${escapeHtml(ep.foodOrigin)}</span>` : ''}
                 ${ep.learnedPattern ? `<span class="tag tag-reason">🔁 Patrón / hábito aprendido</span>` : ''}
                 ${scales ? `<span class="tag tag-scale">⚖️ ${escapeHtml(scales)}</span>` : ''}
-                ${moodBefore ? `<span class="tag tag-mood">Antes: ${escapeHtml(moodBefore)}</span>` : ''}
-                ${moodAfter ? `<span class="tag tag-mood">Después: ${escapeHtml(moodAfter)}</span>` : ''}
+                ${(moodBefore || moodBeforeNotes) ? `<span class="tag tag-mood">Antes: ${escapeHtml(moodBefore || '—')}${moodBeforeNotes ? ` (${escapeHtml(moodBeforeNotes)})` : ''}</span>` : ''}
+                ${(moodAfter || moodAfterNotes) ? `<span class="tag tag-mood">Después: ${escapeHtml(moodAfter || '—')}${moodAfterNotes ? ` (${escapeHtml(moodAfterNotes)})` : ''}</span>` : ''}
                 ${(ep.reasons || []).map(r => `<span class="tag tag-reason">${escapeHtml(r)}</span>`).join('')}
                 ${(ep.medications || []).map(m => `<span class="tag tag-med">💊 ${escapeHtml(m)}</span>`).join('')}
                 ${(ep.exercises || []).map(ex => `<span class="tag tag-ex">🏃 ${escapeHtml(ex)}</span>`).join('')}
@@ -1510,19 +1573,19 @@
       await saveEncryptedData();
     };
 
+    function toArray(val) {
+      if (Array.isArray(val)) return val;
+      if (val && typeof val === 'string') return [val];
+      return [];
+    }
+
     function renderEpisodeFormOptions(selected = {}) {
       const lists = state.data.lists;
-      const beforeSel = document.getElementById('epMoodBefore');
-      const afterSel = document.getElementById('epMoodAfter');
-      const curBefore = selected.moodBefore !== undefined ? selected.moodBefore : (selected.mood || beforeSel.value);
-      const curAfter = selected.moodAfter !== undefined ? selected.moodAfter : afterSel.value;
+      const checkedBefore = selected.moodBefore !== undefined ? toArray(selected.moodBefore) : toArray(selected.mood);
+      const checkedAfter = toArray(selected.moodAfter);
 
-      const optionsHtml = `<option value="">Sin especificar</option>` + lists.moods.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
-      beforeSel.innerHTML = optionsHtml;
-      afterSel.innerHTML = optionsHtml;
-      if (curBefore && lists.moods.includes(curBefore)) beforeSel.value = curBefore;
-      if (curAfter && lists.moods.includes(curAfter)) afterSel.value = curAfter;
-
+      renderCheckboxGroup('epMoodBeforeBox', 'epMoodBefore', lists.moods, checkedBefore);
+      renderCheckboxGroup('epMoodAfterBox', 'epMoodAfter', lists.moods, checkedAfter);
       renderCheckboxGroup('epTypesBox', 'epTypes', lists.episodeTypes, selected.types || []);
       renderCheckboxGroup('epReasonsBox', 'epReasons', lists.reasons, selected.reasons || []);
       renderCheckboxGroup('epMedsBox', 'epMeds', lists.medications, selected.medications || []);
@@ -1691,9 +1754,8 @@
 
         eps.forEach(ep => {
           if (ep.learnedPattern) patternCount++;
-          const mb = ep.moodBefore || ep.mood;
-          if (mb) allMoodBefore.push(mb);
-          if (ep.moodAfter) allMoodAfter.push(ep.moodAfter);
+          toArray(ep.moodBefore !== undefined ? ep.moodBefore : ep.mood).forEach(m => allMoodBefore.push(m));
+          toArray(ep.moodAfter).forEach(m => allMoodAfter.push(m));
           (ep.reasons || []).forEach(r => allReasons.push(r));
           (ep.types || []).forEach(t => allTypes.push(t));
         });
@@ -2004,8 +2066,10 @@
         foodOrigin: document.getElementById('epFoodOrigin').value,
         hungerBefore: document.getElementById('epHungerBefore').value,
         satietyAfter: document.getElementById('epSatietyAfter').value,
-        moodBefore: document.getElementById('epMoodBefore').value,
-        moodAfter: document.getElementById('epMoodAfter').value,
+        moodBefore: getCheckedValues('epMoodBefore'),
+        moodBeforeNotes: document.getElementById('epMoodBeforeNotes').value.trim(),
+        moodAfter: getCheckedValues('epMoodAfter'),
+        moodAfterNotes: document.getElementById('epMoodAfterNotes').value.trim(),
         learnedPattern: document.getElementById('epLearnedPattern').checked,
         types: getCheckedValues('epTypes'),
         reasons: getCheckedValues('epReasons'),
@@ -2036,6 +2100,8 @@
       document.getElementById('epFoodOrigin').value = ep.foodOrigin || '';
       document.getElementById('epHungerBefore').value = ep.hungerBefore || '';
       document.getElementById('epSatietyAfter').value = ep.satietyAfter || '';
+      document.getElementById('epMoodBeforeNotes').value = ep.moodBeforeNotes || '';
+      document.getElementById('epMoodAfterNotes').value = ep.moodAfterNotes || '';
       document.getElementById('epLearnedPattern').checked = Boolean(ep.learnedPattern);
       document.getElementById('epNotes').value = ep.notes || '';
       renderEpisodeFormOptions(ep);
@@ -2061,6 +2127,121 @@
       renderEpisodeFormOptions({});
     }
     document.getElementById('cancelEpEditBtn').addEventListener('click', resetEpisodeForm);
+
+
+    // ==========================================
+    // 6B. DIARIO (DÍA / SEMANA / MES)
+    // ==========================================
+    const SCOPE_LABELS = { day: 'Día', week: 'Semana', month: 'Mes' };
+
+    function formatJournalRef(scope, dateKey) {
+      if (!dateKey) return '';
+      const d = parseDateKey(dateKey);
+      if (scope === 'month') {
+        return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(d);
+      }
+      if (scope === 'week') {
+        const start = getStartOfWeek(d);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        const fmt = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
+        return `Semana ${fmt.format(start)} – ${fmt.format(end)} ${end.getFullYear()}`;
+      }
+      return new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
+    }
+
+    function renderJournalView() {
+      const dateInp = document.getElementById('journalDate');
+      if (!dateInp.value) dateInp.value = toDateKey(state.selectedDate);
+
+      const filterScope = document.getElementById('journalFilterScope').value;
+      const all = [...(state.data.journal || [])].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || 0) - (a.updatedAt || 0));
+      const filtered = filterScope === 'all' ? all : all.filter(j => j.scope === filterScope);
+
+      document.getElementById('journalCountBadge').textContent = `${filtered.length} ${filtered.length === 1 ? 'entrada' : 'entradas'}`;
+      const container = document.getElementById('journalEntriesContainer');
+      if (!filtered.length) {
+        container.innerHTML = `<div class="empty-state">No hay entradas de diario para mostrar.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(j => {
+        const safeId = escapeHtml(String(j.id));
+        const badgeColor = j.scope === 'month' ? 'background:#fef3c7;color:#92400e;' : (j.scope === 'week' ? 'background:#e0e7ff;color:#4338ca;' : 'background:#d1fae5;color:#059669;');
+        return `
+          <div class="episode-card" style="border-left-color: var(--primary);">
+            <div class="episode-card-top">
+              <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+                <span class="tag" style="${badgeColor}">${escapeHtml(SCOPE_LABELS[j.scope] || 'Día')}</span>
+                <strong style="font-size:0.92rem; text-transform:capitalize;">${escapeHtml(formatJournalRef(j.scope, j.date))}</strong>
+                ${j.title ? `<span style="color:var(--text-muted); font-size:0.88rem;">· ${escapeHtml(j.title)}</span>` : ''}
+              </div>
+              <div class="food-actions">
+                <button type="button" class="btn btn-outline" style="padding:0.25rem 0.5rem; font-size:0.78rem;" onclick="editJournal('${safeId}')">✏️</button>
+                <button type="button" class="btn btn-danger-ghost" onclick="deleteJournal('${safeId}')">🗑️</button>
+              </div>
+            </div>
+            <div class="episode-notes" style="white-space:pre-wrap; color:var(--text);">${escapeHtml(j.content || '')}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    document.getElementById('journalFilterScope').addEventListener('change', renderJournalView);
+
+    const journalForm = document.getElementById('journalForm');
+    journalForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.data.journal) state.data.journal = [];
+      const editId = document.getElementById('editJournalId').value;
+      const entry = {
+        id: editId || Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        scope: document.getElementById('journalScope').value,
+        date: document.getElementById('journalDate').value,
+        title: document.getElementById('journalTitle').value.trim(),
+        content: document.getElementById('journalContent').value.trim(),
+        updatedAt: Date.now()
+      };
+      if (editId) {
+        const idx = state.data.journal.findIndex(j => String(j.id) === String(editId));
+        if (idx !== -1) state.data.journal[idx] = entry;
+      } else {
+        state.data.journal.push(entry);
+      }
+      await saveEncryptedData();
+      resetJournalForm();
+      renderJournalView();
+    });
+
+    window.editJournal = function(id) {
+      const item = (state.data.journal || []).find(j => String(j.id) === String(id));
+      if (!item) return;
+      document.getElementById('editJournalId').value = item.id;
+      document.getElementById('journalScope').value = item.scope || 'day';
+      document.getElementById('journalDate').value = item.date || toDateKey(state.selectedDate);
+      document.getElementById('journalTitle').value = item.title || '';
+      document.getElementById('journalContent').value = item.content || '';
+      document.getElementById('journalFormTitle').textContent = 'Editando entrada de diario';
+      document.getElementById('journalSubmitBtn').textContent = 'Actualizar entrada';
+      document.getElementById('cancelJournalEditBtn').classList.remove('hidden');
+      journalForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    window.deleteJournal = async function(id) {
+      state.data.journal = (state.data.journal || []).filter(j => String(j.id) !== String(id));
+      await saveEncryptedData();
+      renderJournalView();
+    };
+
+    function resetJournalForm() {
+      journalForm.reset();
+      document.getElementById('editJournalId').value = '';
+      document.getElementById('journalDate').value = toDateKey(state.selectedDate);
+      document.getElementById('journalFormTitle').textContent = 'Nueva entrada de diario';
+      document.getElementById('journalSubmitBtn').textContent = 'Guardar entrada';
+      document.getElementById('cancelJournalEditBtn').classList.add('hidden');
+    }
+    document.getElementById('cancelJournalEditBtn').addEventListener('click', resetJournalForm);
 
     // ==========================================
     // 7. CONFIGURACIÓN DE LISTAS
@@ -2162,12 +2343,14 @@
       });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(foodRows), 'Alimentos');
 
-      const epRows = [['Fecha', 'Hora', 'Lugar', 'Compañía', 'Origen', 'Hambre antes', 'Saciedad después', 'Emoción previa', 'Emoción posterior', 'Patrón aprendido', 'Tipo', 'Razones', 'Medicación', 'Ejercicio', 'Observaciones']];
+      const epRows = [['Fecha', 'Hora', 'Lugar', 'Compañía', 'Origen', 'Hambre antes', 'Saciedad después', 'Emociones previas', 'Matices antes', 'Emociones posteriores', 'Matices después', 'Patrón aprendido', 'Tipo', 'Razones', 'Medicación', 'Ejercicio', 'Observaciones']];
       epKeys.forEach(k => {
         const eps = [...state.data.episodes[k]].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
         eps.forEach(ep => epRows.push([
           k, ep.time || '', ep.place || '', ep.company || '', ep.foodOrigin || '',
-          ep.hungerBefore || '', ep.satietyAfter || '', ep.moodBefore || ep.mood || '', ep.moodAfter || '',
+          ep.hungerBefore || '', ep.satietyAfter || '',
+          toArray(ep.moodBefore !== undefined ? ep.moodBefore : ep.mood).join(', '), ep.moodBeforeNotes || '',
+          toArray(ep.moodAfter).join(', '), ep.moodAfterNotes || '',
           ep.learnedPattern ? 'Sí' : 'No', (ep.types || []).join(', '), (ep.reasons || []).join(', '),
           (ep.medications || []).join(', '), (ep.exercises || []).join(', '), ep.notes || ''
         ]));
@@ -2177,6 +2360,12 @@
       const physRows = [['Fecha', 'Estados físicos']];
       physKeys.forEach(k => physRows.push([k, (state.data.physical[k] || []).join(', ')]));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(physRows), 'Estado Físico');
+
+      const journalRows = [['Ámbito', 'Fecha ref.', 'Título', 'Contenido']];
+      (state.data.journal || []).filter(j => j.date >= startVal && j.date <= endVal).sort((a, b) => a.date.localeCompare(b.date)).forEach(j => {
+        journalRows.push([SCOPE_LABELS[j.scope] || 'Día', j.date, j.title || '', j.content || '']);
+      });
+      if (journalRows.length > 1) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(journalRows), 'Diario');
 
       XLSX.writeFile(wb, `NutriDiario_${startVal}_${endVal}.xlsx`);
       exportModal.classList.remove('open');
